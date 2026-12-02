@@ -30,8 +30,9 @@ public final class DepotHandoverTest {
         gate=new DepotHandover();var moving=offer(gate);gate.confirm(train,driver,lease,moving.token,4500);
         assert gate.observe(desk,view(4600,.01),target,4600)==null;
         assert gate.release(new ManualRelease(train,driver,lease,UUID.randomUUID(),4700),4700)==null : "Motion invalidates consent";
-        gate=new DepotHandover();var left=offer(gate);gate.confirm(train,driver,lease,left.token,4500);gate.retain(Set.of());
-        assert gate.release(new ManualRelease(train,driver,lease,UUID.randomUUID(),4600),4600)==null : "Quit/seat loss is not a transfer";
+        gate=new DepotHandover();var left=offer(gate);gate.confirm(train,driver,lease,left.token,4500);gate.retain(Set.of(),4600);
+        assert gate.confirmed(train):"Driver absence alone cannot authorize transfer or discard a release in flight";
+        assert gate.release(new ManualRelease(train,driver,UUID.randomUUID(),UUID.randomUUID(),4600),4600)==null : "Quit/seat loss cannot forge the original lease receipt";
         var expired=new DepotHandover();var old=offer(expired);rejects(()->expired.confirm(train,driver,lease,old.token,34001));
         gate=new DepotHandover();var stale=offer(gate);gate.confirm(train,driver,lease,stale.token,4500);
         assert gate.release(new ManualRelease(train,driver,lease,UUID.randomUUID(),4600),6200)==null : "Old receipt cannot transfer";

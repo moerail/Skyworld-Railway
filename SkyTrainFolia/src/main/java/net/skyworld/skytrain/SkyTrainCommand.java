@@ -60,6 +60,9 @@ final class SkyTrainCommand implements TabExecutor {
         if (!"st".equalsIgnoreCase(command.getName()) && isDriveAction(command.getName())) {
             args = new String[] { command.getName().toLowerCase(Locale.ROOT) };
         }
+        if(args.length>0&&args[0].equalsIgnoreCase("version")&&plugin.gameplayMode()){
+            plugin.send(sender,"SkyTrainFolia "+plugin.getPluginMeta().getVersion()+" | "+ui.text(sender,"version.gameplay"));return true;
+        }
         if (SuiteCommandUi.handle(plugin, sender, "st", args)) return true;
 
         String subcommand = args[0].toLowerCase(Locale.ROOT);
@@ -199,7 +202,7 @@ final class SkyTrainCommand implements TabExecutor {
             return partial(args[2], List.of("straight", "diverging"));
         }
         if (args.length == 2 && List.of("lang", "language").contains(subcommand)) {
-            return partial(args[1], List.of("zh", "en", "fr", "jp", "ja", "ru"));
+            return partial(args[1], List.of("zh", "en", "fr", "jp", "ja", "ru","nl","ja_classical"));
         }
         if (args.length == 2 && List.of("speedunit", "unit").contains(subcommand)) {
             return partial(args[1], List.of("kph", "mph", "block/tick"));
@@ -276,6 +279,7 @@ final class SkyTrainCommand implements TabExecutor {
             return;
         }
         plugin.send(sender, ui.trainSummary(sender, train));
+        if(!train.motionStopReason.isBlank())plugin.send(sender,ui.text(sender,"info.motion-stop",train.motionStopReason));
         var p=train.lastReportedPosition;
         long now=System.currentTimeMillis();
         boolean current=p!=null && train.contains(p.entityId) && now>=p.timeMillis && now-p.timeMillis<=1000
@@ -306,6 +310,7 @@ final class SkyTrainCommand implements TabExecutor {
             train.powerNotch=0;train.brakeNotch=7;train.activeAtp.clear();
             manager.save();
         }
+        if(plugin.gameplayMode())return;
         plugin.send(sender,ui.text(sender,train.properties().conductionMode.automatic()
                 ? "tims.ack-auto" : "tims.ack"));
     }
@@ -418,6 +423,7 @@ final class SkyTrainCommand implements TabExecutor {
         if (train == null) {
             throw new IllegalArgumentException(ui.text(sender, "error.need-near-train"));
         }
+        if(plugin.gameplayMode()){cabUiManager.showDriving(player,train);return;}
         requireDrivingTarget(player, train);
         cabUiManager.showDriving(player, train);
         plugin.send(sender, "&a" + ui.text(sender, "drive.locked", ui.driveStatus(sender, train)));
@@ -430,6 +436,7 @@ final class SkyTrainCommand implements TabExecutor {
         if (train == null) train = nearbyTrain(sender);
         manager.releaseManualControl(player, train);
         cabUiManager.release(player);
+        if(plugin.gameplayMode())return;
         plugin.send(sender, "&a" + ui.text(sender, "drive.released"));
         plugin.send(sender, "&e" + ui.text(sender, "drive.release.next", train.name()));
     }
@@ -451,6 +458,7 @@ final class SkyTrainCommand implements TabExecutor {
         if (train == null) {
             throw new IllegalArgumentException(ui.text(sender, "error.need-train"));
         }
+        if(plugin.gameplayMode()){cabUiManager.showDriving(player,train);return;}
         boolean enabled = cabUiManager.toggleHotbar(player, train);
         plugin.send(sender, enabled
                 ? ui.literal(sender, "&a热键栏驾驶已开启: 副手=EB 1=B7 2=B5 3=B3 4=B1 5=N 6=P1 7=P2 8=P3 9=P4", "&aХотбар включён: смена рук=EB 1=B7 2=B5 3=B3 4=B1 5=N 6=P1 7=P2 8=P3 9=P4")
@@ -506,10 +514,11 @@ final class SkyTrainCommand implements TabExecutor {
         }
 
         UiLanguage language = UiLanguage.fromCode(args[1]);
-        ui.setLanguage(sender, language);
+        ui.setLanguageCode(sender,args[1]);
+        language=ui.language(sender);
         stationManager.refreshPlayer((Player) sender, language);
         ui.save();
-        plugin.send(sender, "&a" + ui.text(sender, "lang.changed", language.displayName));
+        plugin.send(sender, "&a" + ui.text(sender, "lang.changed",args[1].equalsIgnoreCase("nl")?"Nederlands":args[1].equalsIgnoreCase("ja_classical")?"文語體":language.displayName));
     }
 
     private void speedUnit(CommandSender sender, String[] args) {

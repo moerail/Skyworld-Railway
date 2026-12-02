@@ -91,7 +91,7 @@ final class VanillaRailWalker {
     boolean move(double distance) {
         double remaining = Math.max(0.0, distance);
         int guard = 0;
-        while (remaining > 0.0001 && guard++ < 128) {
+        while (remaining > 0.0 && guard++ < 128) {
             Path path = path(currentShape());
             Vector local = position.toVector().subtract(blockOrigin(rail.block));
             Endpoint exit = chooseExit(path, direction);
@@ -118,7 +118,7 @@ final class VanillaRailWalker {
                 return false;
             }
         }
-        return remaining <= 0.0001;
+        return remaining <= 0.0;
     }
 
     private boolean enterRail(RailInfo next, BlockFace entryFace) {

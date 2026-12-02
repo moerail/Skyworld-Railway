@@ -11,13 +11,13 @@ import net.skyworld.sta.api.v9.TopologyDependency;
 final class GraphIncremental {
     static boolean incomplete(Issue i) {
         return Set.of("chunk_not_loaded","chunk_load_failed","world_not_loaded","source_schedule_failed",
-            "scan_schedule_failed","switch_schedule_failed").contains(i.reason());
+            "scan_schedule_failed","switch_schedule_failed","distance_limit").contains(i.reason());
     }
     static boolean matches(Issue i,Edge e) {
         return i.source().equals(e.from())&&(i.sourcePort()==null||i.sourcePort().equals("none")||i.sourcePort().equals(e.sourcePort()));
     }
     static List<Issue> blocking(List<Issue> issues,List<Edge> edges) {
-        return issues.stream().filter(i->!Set.of("chunk_not_loaded","world_not_loaded").contains(i.reason())||!covered(i,edges)).toList();
+        return issues.stream().filter(i->!incomplete(i)||!covered(i,edges)).toList();
     }
     private static boolean covered(Issue i,List<Edge> edges) {
         var ports=new HashSet<String>();for(var e:edges)if(e.from().equals(i.source()))ports.add(e.sourcePort());
@@ -90,8 +90,11 @@ final class GraphIncremental {
         return n.ports()==null?null:n.ports().entrySet().stream().filter(e->e.getValue().equalsIgnoreCase(face)).map(Map.Entry::getKey).findFirst().orElse(null);
     }
     static Map<String,String> stamps(RailGraph g) {
+        return g.dependencyStamps();
+    }
+    static Map<String,String> calculateStamps(RailGraph g) {
         var nodes=new HashMap<String,Node>();g.nodes.forEach(n->nodes.put(n.id(),n));
-        var blocking=blocking(g.unresolved,g.edges);var result=new TreeMap<String,String>();
+        var blocking=g.unresolved.stream().filter(i->!incomplete(i)).toList();var result=new TreeMap<String,String>();
         for(var e:g.edges) {
             var faults=blocking.stream().filter(i->matches(i,e)||i.source().equals(e.to())&&(i.sourcePort()==null||i.sourcePort().equals("none")||i.sourcePort().equals(e.targetPort())))
                 .sorted(Comparator.comparing(Issue::source).thenComparing(Issue::sourcePort,Comparator.nullsFirst(Comparator.naturalOrder())).thenComparing(Issue::reason)).toList();
@@ -116,8 +119,9 @@ final class GraphIncremental {
     static boolean same(RailGraph a,RailGraph b) {
         var an=a.nodes.stream().map(GraphIncremental::nodeStamp).sorted().toList();
         var bn=b.nodes.stream().map(GraphIncremental::nodeStamp).sorted().toList();
-        return a.blocksPerMeter==b.blocksPerMeter&&a.maxScanDistanceMeters==b.maxScanDistanceMeters&&an.equals(bn)
+        return a.blocksPerMeter==b.blocksPerMeter&&an.equals(bn)
             &&a.lineDefinitions.equals(b.lineDefinitions)&&stamps(a).equals(stamps(b))
-            &&blocking(a.unresolved,a.edges).stream().map(Object::toString).sorted().toList().equals(blocking(b.unresolved,b.edges).stream().map(Object::toString).sorted().toList());
+            &&a.unresolved.stream().filter(i->!incomplete(i)).map(Object::toString).sorted().toList()
+                .equals(b.unresolved.stream().filter(i->!incomplete(i)).map(Object::toString).sorted().toList());
     }
 }

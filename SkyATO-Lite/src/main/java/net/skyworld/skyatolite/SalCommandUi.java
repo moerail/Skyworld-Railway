@@ -17,7 +17,9 @@ final class SalCommandUi {
     static List<String> help(boolean administrator) {
         var lines = new java.util.ArrayList<String>();
         lines.add("§9§l━━ SkyATO-Lite · 指令指南 ━━");
+        lines.add("§7AGPL-3.0-only · Source / 源代码: " + net.skyworld.suite.SuiteCommandUi.SOURCE_URL);
         lines.add("§9驾驶权移交 §7· 普通司机");
+        lines.add("§b/sal info §7— 查看8格内SAL牌子、附近车辆与纳管阻断原因（只读）");
         lines.add("§b/sal release §7— 回库停稳的待命车转为手动，再 /st drive");
         lines.add("§b/sal handover §7— 车身覆盖depot且停稳时申请随机六位码");
         lines.add("§b/sal handover §7<六位确认码> — 确认纳管，再 /st release");
@@ -42,7 +44,7 @@ final class SalCommandUi {
         lines.add("§9任务管理");
         lines.add("§b/sal status §7— 查看任务、阶段和原因");
         lines.add("§b/sal override §7<列车名或UUID> — 停稳、释放MA后退出SAL，转手动");
-        lines.add("§b/sal stop|resume|finish §7<列车UUID> — 停止 / 检查后先回库 / 结束任务");
+        lines.add("§b/sal stop|resume|finish §7<列车名> — 停止 / 检查后先回库 / 结束任务（Tab补全，兼容UUID）");
         lines.add("§8运营线路 ≠ STCS工务线路；绿色预览 ≠ MA。");
         return List.copyOf(lines);
     }

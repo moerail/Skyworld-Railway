@@ -1,0 +1,15 @@
+STCS
+SPDX-License-Identifier: AGPL-3.0-only
+
+Copyright (c) 2026 Skyworld Minecraft Server & SkyRail Suite Contributors & Moerail/Saionji_Rin
+
+This component is licensed under the GNU Affero General Public License,
+version 3 only. See LICENSE-AGPL for the complete terms.
+This software is provided WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Corresponding Source, including build scripts and interface definitions:
+https://github.com/moerail/Skyworld-Railway/tree/suite-2026.12.02
+
+MIT-licensed shared helpers and third-party material retain their notices.
+Artwork is excluded as described in Common/ASSET-LICENSE.md.

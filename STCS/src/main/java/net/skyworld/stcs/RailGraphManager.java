@@ -48,7 +48,7 @@ final class RailGraphManager {
     private static final double EPSILON = 0.0001;
     private static final Set<String> INCOMPLETE_SCAN_REASONS = Set.of(
             "chunk_not_loaded", "chunk_load_failed", "world_not_loaded",
-            "source_schedule_failed", "scan_schedule_failed");
+            "source_schedule_failed", "scan_schedule_failed", "distance_limit");
 
     private final StcsPlugin plugin;
     private final File markerFile;
@@ -545,6 +545,13 @@ final class RailGraphManager {
         return sequence.incrementAndGet();
     }
 
+    static RailGraph topologyUpdate(RailGraph current,RailGraph candidate) {
+        if(GraphIncremental.same(current,candidate))return current;
+        // Scan cancellation tokens may advance thousands of times without a topology edit.
+        return new RailGraph(Math.addExact(current.revision,1),candidate.maxScanDistanceMeters,candidate.blocksPerMeter,
+                candidate.nodes,candidate.edges,candidate.unresolved,candidate.lineDefinitions);
+    }
+
     static boolean currentExport(long snapshotRevision, long currentRevision) {
         return snapshotRevision >= currentRevision;
     }
@@ -790,8 +797,8 @@ final class RailGraphManager {
         var nodeIds=nodes.stream().map(RailGraph.Node::id).collect(java.util.stream.Collectors.toSet());
         build.base.unresolved.stream().filter(i->nodeIds.contains(i.source())&&!build.scanned.contains(i.source())&&!i.reason().equals("rail_broken")).forEach(issues::add);
         issues.addAll(build.issues);
-        // A completed physical walk is newer repair evidence than an earlier periodic break observation.
-        for(var edge:freshEdges)for(var p:edge.path())brokenRails.remove(new RailGraph.Position(p.world(),p.x(),p.y(),p.z()));
+        // Finding a route once is not proof that a review-confirmed disconnected shape was repaired.
+        // Only a subsequent confirmed physical review clears brokenRails.
         // A confirmed break remains a fault even when its source node is currently unloaded.
         for(var e:edges)for(var p:e.path())if(brokenRails.contains(new RailGraph.Position(p.world(),p.x(),p.y(),p.z()))) {
             issues.add(new RailGraph.Issue(e.from(),e.sourcePort(),"rail_broken",p.distanceMeters()));break;
@@ -799,15 +806,25 @@ final class RailGraphManager {
         scanDiagnostics=List.copyOf(issues);lastCheckedMillis=System.currentTimeMillis();
         RailGraph completed = new RailGraph(build.id, maxDistanceMeters(), blocksPerMeter(),
                 nodes, edges, List.copyOf(issues), lineDefinitions(build.markers));
-        boolean changed=!GraphIncremental.same(graph,completed);
+        completed=topologyUpdate(graph,completed);
+        boolean changed=completed!=graph;
         if(changed){graph=completed;exportGraphAsync(completed);}
         activeBuild=null;
+        boolean repairCandidate=changed&&freshEdges.stream().anyMatch(e->e.path().stream().anyMatch(p->
+                brokenRails.contains(new RailGraph.Position(p.world(),p.x(),p.y(),p.z()))));
+        if(repairCandidate)Bukkit.getGlobalRegionScheduler().runDelayed(plugin,t->reviewLoadedRails(),2);
         plugin.notifyPccUpdate();
         // Retried unresolved endpoints are not new faults on every review.
         var previousProblems=new HashSet<>(GraphIncremental.blocking(build.base.unresolved,build.base.edges));
-        var problems=GraphIncremental.blocking(issues,edges).stream().filter(i->!previousProblems.contains(i)).toList();
+        var newProblems=GraphIncremental.blocking(issues,edges).stream().filter(i->!previousProblems.contains(i)).toList();
+        // An unloaded path is an expected scan boundary, not a console warning.
+        // Keep it in diagnostics and routing checks, including unknown connections.
+        var unloaded=newProblems.stream().filter(i->i.reason().equals("chunk_not_loaded")).toList();
+        var problems=newProblems.stream().filter(i->!i.reason().equals("chunk_not_loaded")).toList();
         String summary="RailGraph "+(changed?"revision "+completed.revision+" updated":"unchanged at revision "+graph.revision)
             +"; scanned "+build.scanned.size()+" local loaded source(s), "+edges.size()+" edge(s). Unloaded paths retained.";
+        if(!unloaded.isEmpty())plugin.getLogger().fine(summary+" Unloaded path(s): "+unloaded.size()+"; "
+            +unloaded.stream().limit(8).map(i->i.source()+"/"+i.sourcePort()+": "+i.reason()).collect(java.util.stream.Collectors.joining("; ")));
         if(!problems.isEmpty()) {
             plugin.getLogger().warning(summary+" Routing problem(s): "+problems.size()+"; "
                 +problems.stream().limit(8).map(i->i.source()+"/"+i.sourcePort()+": "+i.reason()).collect(java.util.stream.Collectors.joining("; ")));

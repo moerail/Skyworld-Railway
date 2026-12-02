@@ -626,11 +626,13 @@
 
   function updateTrainSamples(snapshot) {
     window.PccOperatingMap?.update(snapshot.operatingNetwork,snapshot.serverTimeMillis);
+    window.PccIntentUI?.update(snapshot.operatingNetwork,snapshot.serverTimeMillis);
     if (snapshot.schemaVersion !== 5) {
       snapshot = { schemaVersion: 5, serviceStatus: 'UNAVAILABLE', trains: [], shadowMa: null, operationalMa: null };
     }
     shadowMa = snapshot.shadowMa || null;
     operationalMa = snapshot.operationalMa || null;
+    window.PccCompetition?.render(snapshot.trafficCompetition, snapshot.serverTimeMillis);
     updateOperations(snapshot.operationalEvents);
     state.serviceStatus = snapshot.serviceStatus || 'AVAILABLE';
     state.lastSnapshotAt = Date.now();
@@ -991,6 +993,7 @@
   }
 
   function updateInspector() {
+    window.PccIntentUI?.select(state.selectedInfrastructure?null:state.selectedTrainId,!!state.trains.get(state.selectedTrainId)&&!state.trains.get(state.selectedTrainId)?.stale,state.graph?.revision);
     ui.revokeMa.hidden = !state.controlEnabled || !state.selectedTrainId || !!state.selectedInfrastructure;
     ui.revokeMa.disabled = revokePending;
     const infrastructure = document.getElementById('infrastructureInspector');

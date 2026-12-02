@@ -23,14 +23,25 @@ public final class SkyTrainPlugin extends JavaPlugin {
     private TrainManager manager;
     private final LedgerResetChallenge ledgerResetChallenge = new LedgerResetChallenge();
     private SwitchManager switchManager;
+    double maneuverClearanceBlocks(){return switchManager==null?7.5:switchManager.maneuverClearanceBlocks();}
     private LineInfrastructureManager infrastructureManager;
     private StationManager stationManager;
     private CabUiManager cabUiManager;
     private UiMessages uiMessages;
     private TelemetrySink telemetrySink;
     private AutomationController automation;
+    private GameplayRuntime gameplay;
+    boolean gameplayOwns(Train train) { return gameplay!=null&&gameplay.controls(train); }
+    boolean gameplayMode() { return gameplay!=null&&gameplay.activeProvider(); }
+    boolean gameplayPermitsPush(Train train){return gameplay==null||gameplay.permitsPush(train);}
+    String gameplayLanguage(java.util.UUID player){return uiMessages==null?"zh":uiMessages.sharedLanguage(player);}
+    void gameplayProperty(String name,String key,String value) { manager.setProperty(name,key,value); }
     AutomationController automation() { return automation; }
-    boolean registerAutomation(Train train,Runnable claim) { return manager!=null && manager.registerAutomation(train,claim); }
+    boolean registerAutomation(Train train,Runnable claim) { return manager!=null && !gameplayOwns(train) && manager.registerAutomation(train,claim); }
+    Train createGameplayTrain(String name,List<org.bukkit.entity.Minecart> carts){return manager.createTrain(name,carts);}
+    void destroyGameplayTrain(String name){manager.removeTrain(name);}
+    void saveAutomationState(){if(manager!=null)manager.saveAutomationState();}
+    void prepareRestartChunks(Train train){if(manager!=null)manager.prepareRestartChunks(train);}
     java.util.Collection<DriverDeskSnapshot> manualDesks() { return manager == null ? List.of() : manager.driverDesks(); }
     private TrainDisplaySync displaySync;
     private volatile VehicleProfile vehicleProfile;
@@ -96,10 +107,11 @@ public final class SkyTrainPlugin extends JavaPlugin {
     }
 
     void announceAtpTrip(java.util.UUID driver, java.util.UUID lease) {
+        if(gameplayMode())return;
         Player player = getServer().getPlayer(driver);
         if (player == null) return;
         player.getScheduler().run(this, task -> {
-            if (!player.isOnline() || driverDesks().stream().noneMatch(d -> d.driverId().equals(driver)
+            if (gameplayMode() || !player.isOnline() || driverDesks().stream().noneMatch(d -> d.driverId().equals(driver)
                     && d.leaseId().equals(lease) && d.atpMode().equals("ACTIVE"))) return;
             send(player, "&c" + uiMessages.text(player, "protection.tripNotice"));
             playMaNotice(driver, lease, "ATP_EMERGENCY");
@@ -453,6 +465,10 @@ public final class SkyTrainPlugin extends JavaPlugin {
         stationManager = new StationManager(this);
         manager = new TrainManager(this, switchManager, infrastructureManager, stationManager);
         if (getServer().getPluginManager().isPluginEnabled("SkyworldTrainAPI")) automation = new TrainAutomation(this);
+        gameplay = new GameplayRuntime(this, automation);
+        automation = gameplay;
+        getServer().getServicesManager().register(net.skyworld.skytrain.api.GameplayEngine.class,
+                gameplay, this, org.bukkit.plugin.ServicePriority.Normal);
         cabUiManager = new CabUiManager(this, manager, infrastructureManager, uiMessages);
 
         getServer().getPluginManager().registerEvents(
@@ -520,6 +536,7 @@ public final class SkyTrainPlugin extends JavaPlugin {
 
 
     void send(CommandSender sender, String message) {
+        if(gameplayMode())message=message.replace("/st ","/train ");
         sender.sendMessage(prefix() + color(message));
     }
 

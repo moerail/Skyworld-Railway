@@ -92,10 +92,14 @@ async function connect(url){
   const styles=await cdp.evaluate(`[...document.querySelectorAll('#operatingRouteLayer .op-route')].map(p=>getComputedStyle(p).strokeDasharray)`);assert.equal(new Set(styles).size,3);
   await cdp.evaluate(`document.querySelector('#layerInfrastructure').click();true`);
   assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('#nodeLayer')).display`),'none');
+  assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('#edgeLayer')).display`),'none');
+  assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('#infrastructureSelectionLayer')).display`),'none');
+  await delay(600);assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('#edgeLayer')).display`),'none');
   assert.equal(await cdp.evaluate(`document.querySelector('#railMap').getAttribute('viewBox')`),view);
   assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('#salDeviceLayer')).display==='none'`),false);
   await cdp.evaluate(`document.querySelector('#layerRoutes').click();true`);assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('#operatingRouteLayer')).display`),'none');
   await cdp.evaluate(`document.querySelector('#layerInfrastructure').click();document.querySelector('#layerRoutes').click();true`);
+  assert.notEqual(await cdp.evaluate(`getComputedStyle(document.querySelector('#edgeLayer')).display`),'none');
 
   for(const [key,type] of [['Balise','balise'],['End','end'],['Origin','origin']]){
     await cdp.evaluate(`document.querySelector('#layer${key}').click();true`);

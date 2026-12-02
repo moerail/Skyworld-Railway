@@ -43,12 +43,15 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
         Route(String name,double dx,double dz){this.name=name;this.dx=dx;this.dz=dz;}
     }
     static final class Job {
+        transient CompetitionFlow.State competition=new CompetitionFlow.State();
         String faultCause="";long faultAt;
         transient ManeuverPlanner.Journey journey;transient int maneuverLeg;transient boolean maneuverReleased;transient long reverseSentAt;
         transient RouteTracking.State tracking=new RouteTracking.State();
         transient ReturnBerthGuard.State returnGuard=new ReturnBerthGuard.State();
         transient long returnNoticeAt;
         String lastReturnIssue="";
+        boolean depotOnly;
+        transient long nextReturnPlan;
         UUID overrideAdmin;boolean overrideAuthorityReleased;
         UUID train,owner;String entryVisit;String depot,line,phase="PICKUP",reason="",berth;
         Route routeSnapshot;
@@ -72,6 +75,7 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
         int schema=2;List<PendingCall> pendingCalls=new ArrayList<>();List<OperatingNetworkService.Dispatch> dispatchHistory=new ArrayList<>();
         Map<String,SignData> signs=new LinkedHashMap<>();Map<String,Route> routes=new LinkedHashMap<>();
         Map<UUID,String> homes=new LinkedHashMap<>();Map<UUID,Job> jobs=new LinkedHashMap<>();
+        Map<UUID,Job> orphanOverrides=new LinkedHashMap<>();
         Map<UUID,String> manualBerths=new HashMap<>();
         Set<UUID> manualStandby=new HashSet<>();Map<UUID,UUID> seenManualReleases=new HashMap<>();
         RouteWorkspace workspace;
@@ -84,6 +88,9 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
     private String depotLayoutKey="";private Map<String,DepotLayout.Slot> depotLayoutCache=Map.of();
     private final Map<UUID,Choice> choices=new HashMap<>();private final Map<UUID,Preview> previews=new HashMap<>();
     private final Map<String,Boolean> power=new HashMap<>();private final Map<String,Long> called=new HashMap<>();
+    private final Map<UUID,String> restartNotes=new LinkedHashMap<>();
+    private final Map<UUID,String> handoverNotes=new LinkedHashMap<>();
+    private final Map<String,Long> verifiedSigns=new HashMap<>();
     private final Set<String> invalidSigns=new HashSet<>();
     private final DepotHandover depotHandover=new DepotHandover();
     private final UUID operatingSession=UUID.randomUUID();
@@ -115,7 +122,9 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
             }
             if(Files.exists(file)) {state=gson.fromJson(Files.readString(file),State.class);
                 if(state==null||(state.schema!=1&&state.schema!=2)||state.signs==null||state.routes==null||state.homes==null||state.jobs==null)throw new IOException("Invalid state schema");}
-            for(var j:state.jobs.values()){j.phase=j.overrideAdmin==null?"RECOVERY_REQUIRED":j.overrideAuthorityReleased?"OVERRIDE_CONTROL":"OVERRIDE_STOP";j.reason="重启后等待管理员确认";j.fired=new HashSet<>();}
+            for(var j:state.jobs.values()){boolean restartable=RestartRecovery.wasRunning(j);j.phase=j.overrideAdmin==null?(restartable?"RESTART_CHECK":"RECOVERY_REQUIRED"):j.overrideAuthorityReleased?"OVERRIDE_CONTROL":"OVERRIDE_STOP";j.reason=restartable?"重启自检，成功后重新申请许可回库":"重启后等待管理员确认";j.fired=new HashSet<>();}
+            if(state.orphanOverrides==null)state.orphanOverrides=new LinkedHashMap<>();
+            for(var j:state.orphanOverrides.values())OrphanOverridePolicy.restart(j);
             initialiseWorkspace();
             migratePublicStations();
             for(var q:state.pendingCalls)dispatchResult(q,"CANCELLED",null,"",null,null,"重启取消未提交的叫车，请重新请求");state.pendingCalls.clear();
@@ -187,14 +196,16 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
             Map<UUID,OperatingProjection.Task> jobs=new HashMap<>();state.jobs.forEach((id,j)->jobs.put(id,new OperatingProjection.Task(j.depot,j.line,j.phase,jobReason(j),j.berth)));
             var trains=trains();if(trains==null)throw new IllegalStateException("STF unavailable");
             var layout=depotSlots();
-            var fleet=OperatingProjection.trains(state.homes,jobs,trains.trains(),slots,now,(slot,v)->{
+            var observed=VehicleObservation.capture(trains);
+            var fleet=OperatingProjection.trains(state.homes,jobs,observed.views(),slots,observed.checkedAt(),(slot,v)->{
                 if(!v.bodyKnown())return null;
                 if(slot.id().equals(state.manualBerths.get(v.train()))&&v.status().equals("PARKED")){var sign=state.signs.values().stream().filter(x->x.action.equals("depot")&&x.berth().equals(slot.id())).findFirst().orElse(null);if(sign!=null&&DepotLayout.covers(g,v,sign.rail()))return manualTarget(sign,v);}
                 try{var space=layout.get(slot.id());var fit=space==null?null:space.fit(DepotLayout.extent(g,v).lengthBlocks(),depotTolerance());
                 return fit==null?null:targetAt(slot.id(),fit.middle(),depotTolerance());}catch(IllegalArgumentException ex){return null;}});
             fleet=fleet.stream().map(t->{var job=state.jobs.get(t.id());return new OperatingNetworkService.Train(t.id(),t.name(),t.home(),t.line(),t.status(),t.phase(),t.reason(),t.berth(),t.position(),t.observedAtMillis(),t.fresh(),job==null||job.routeSnapshot==null?0:job.routeSnapshot.publicationVersion,
                 job==null||job.parkingTarget==null?null:new OperatingNetworkService.Position(job.parkingTarget.world(),job.parkingTarget.x(),job.parkingTarget.y(),job.parkingTarget.z()),
-                job==null||job.parkingTarget==null||layout.get(job.berth)==null||!layout.get(job.berth).valid()?null:(layout.get(job.berth).coordinate(new Topology.Pos(job.parkingTarget.world(),job.parkingTarget.x(),job.parkingTarget.y(),job.parkingTarget.z()))-layout.get(job.berth).marker())*g.scale);}).toList();
+                job==null||job.parkingTarget==null||layout.get(job.berth)==null||!layout.get(job.berth).valid()?null:(layout.get(job.berth).coordinate(new Topology.Pos(job.parkingTarget.world(),job.parkingTarget.x(),job.parkingTarget.y(),job.parkingTarget.z()))-layout.get(job.berth).marker())*g.scale,
+                ManeuverProjection.project(job,g,observed.train(t.id()),trains.maneuverClearanceBlocks(),observed.checkedAt()));}).toList();
             if(network.graphRevision()!=g.revision)throw new IllegalStateException("Graph changing");
             operatingCache=new OperatingNetworkService.Snapshot(1,"AVAILABLE",operatingSession,g.revision,now,routes,OperatingProjection.depots(slots,fleet,jobs).stream().map(d->new OperatingNetworkService.Depot(d.name(),d.berths().stream().map(b->{
                 var space=layout.get(b.id());var geometry=space==null?null:new OperatingNetworkService.ParkingGeometry(1,space.marker(),depotTolerance(),
@@ -417,17 +428,27 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
         if(args.length>2)throw new IllegalArgumentException("/sal handover [六位确认码]");
         var driver=service.manualDrivers().stream().filter(d->d.train().equals(id)&&d.driver().equals(player.getUniqueId())).findFirst()
             .orElseThrow(()->new IllegalArgumentException("你没有本车当前驾驶权，请先 /st drive"));
+        if(state.orphanOverrides.containsKey(id))throw new IllegalArgumentException("本车正在恢复孤立自动状态，请等待override完成后重新确认移管");
+        retireManualTask(driver,v,System.currentTimeMillis());
+        if(state.jobs.containsKey(id))throw new IllegalArgumentException("本车仍有SAL任务／旧许可，尚不能重新移管；用 /sal info 查看");
         var berth=handoverBerth(v);
         var target=manualTarget(berth,v);
         if(state.jobs.containsKey(id))throw new IllegalArgumentException("本车仍有SAL任务，请先结束或override移管");
         String blocked=DepotHandover.reason(v,target,System.currentTimeMillis());if(!blocked.isEmpty())throw new IllegalArgumentException(blocked);
         if(args.length==1){var requested=depotHandover.request(driver,v,target,System.currentTimeMillis());requested.marker=markerTarget(berth);offerMessage(requested);return;}
         var offer=depotHandover.confirm(id,player.getUniqueId(),driver.lease(),args[1],System.currentTimeMillis());
+        handoverNotes.put(id,"确认已收到，等待同一司机显式 /st release 的新鲜回执");
         if(!offer.target.contains(v)||!markerTarget(berth).equals(offer.marker)){depotHandover.forget(id);throw new IllegalArgumentException("停车位置或库位已经变化，请重新申请确认码");}
         player.sendMessage(SalCommandUi.component("已确认移交至 "+berth.berth()+"。请在30秒内输入 /st release 确认移管，或 ")
             .append(Component.text("[确认释放驾驶权]",net.kyori.adventure.text.format.NamedTextColor.BLUE).clickEvent(ClickEvent.runCommand("/st release"))));
     }
     public synchronized boolean onCommand(CommandSender sender,Command command,String label,String[] args) {
+        if(args.length>0&&args[0].equalsIgnoreCase("info")){
+            if(!(sender instanceof Player p)||!sender.hasPermission("skyatolite.driver")&&!sender.hasPermission("skyatolite.admin")){
+                SalCommandUi.send(sender,"§c需要玩家及 skyatolite.driver 或 skyatolite.admin 权限。");return true;
+            }
+            try{signInfo(p);}catch(RuntimeException ex){SalCommandUi.send(sender,"§c诊断未完成："+ex.getMessage());}return true;
+        }
         if(args.length>0&&Set.of("release","handover").contains(args[0].toLowerCase(Locale.ROOT))) {
             if(!(sender instanceof Player p)||!sender.hasPermission("skyatolite.driver")||!sender.hasPermission("skytrain.use")){SalCommandUi.send(sender,"§c需要玩家及 skyatolite.driver、skytrain.use 权限。");return true;}
             try {depotCommand(p,args);}catch(RuntimeException ex){SalCommandUi.send(sender,"§c"+ex.getMessage());}
@@ -440,18 +461,32 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
         }
         if(!sender.hasPermission("skyatolite.admin")){SalCommandUi.send(sender,"§c需要 SkyATO-Lite 管理权限。");return true;}
         try {
+            if(args[0].equalsIgnoreCase("status"))for(var j:state.orphanOverrides.values())SalCommandUi.send(sender,j.train+" 孤立自动状态恢复 "+j.phase+" "+j.reason);
+            if(args[0].equalsIgnoreCase("status"))for(var j:state.jobs.values())if(j.plan!=null){var end=j.plan.end();var edges=j.plan.edges(0);
+                SalCommandUi.send(sender,j.train+" 计划终点="+end.edge().id()+"+"+end.offset()+" length="+j.plan.length()+" edgeCount="+edges.size()+" firstEdges="+edges.stream().limit(8).toList());
+                var accepted=j.authoritySession==null?List.<String>of():j.authoritySession.path();var desired=j.authoritySession==null?null:j.authoritySession.desired(j.revision);
+                SalCommandUi.send(sender,"MA提交路径 count="+j.authorityPath.size()+" firstEdges="+j.authorityPath.stream().limit(8).toList()+" 已接受="+(j.authoritySession!=null&&j.authoritySession.active())+" 接受路径count="+accepted.size()+" 最新目标count="+(desired==null?"--":desired.size()));
+            }
 
-            if(args[0].equalsIgnoreCase("status")){for(var q:state.pendingCalls)SalCommandUi.send(sender,q.id+" "+q.line+" @ "+q.station+" QUEUED "+q.reason);for(var j:state.jobs.values())SalCommandUi.send(sender,j.train+" "+j.line+" "+j.phase+" "+jobReason(j));if(state.jobs.isEmpty()&&state.pendingCalls.isEmpty())SalCommandUi.send(sender,"没有运行或待派任务");if(!state.dispatchHistory.isEmpty())SalCommandUi.send(sender,"§7最近派车历史（以下不是活动任务）：");for(var d:state.dispatchHistory.reversed().stream().limit(5).toList())SalCommandUi.send(sender,d.line()+" @ "+d.station()+" "+d.status()+" "+d.reason());return true;}
+            if(args[0].equalsIgnoreCase("status")){for(var entry:restartNotes.entrySet())SalCommandUi.send(sender,entry.getKey()+" RESTART_CHECK "+entry.getValue());for(var q:state.pendingCalls)SalCommandUi.send(sender,q.id+" "+q.line+" @ "+q.station+" QUEUED "+q.reason);for(var j:state.jobs.values())SalCommandUi.send(sender,j.train+" "+j.line+" "+j.phase+" "+jobReason(j));if(state.jobs.isEmpty()&&state.pendingCalls.isEmpty()&&state.orphanOverrides.isEmpty())SalCommandUi.send(sender,"没有运行或待派任务");if(!state.dispatchHistory.isEmpty())SalCommandUi.send(sender,"§7最近派车历史（以下不是活动任务）：");for(var d:state.dispatchHistory.reversed().stream().limit(5).toList())SalCommandUi.send(sender,d.line()+" @ "+d.station()+" "+d.status()+" "+d.reason());return true;}
             if(args[0].equalsIgnoreCase("awake")&&args.length==3){call(args[1],args[2]);SalCommandUi.send(sender,"已进入派车队列；/sal status 查看结果");return true;}
             if(args[0].equalsIgnoreCase("station")&&args.length==2&&args[1].equalsIgnoreCase("list")){for(var x:state.signs.values())if(x.action.equals("station"))SalCommandUi.send(sender,x.option+" station:"+x.key());return true;}
             if(args[0].equalsIgnoreCase("route")){routeCommand(sender,args);return true;}
             var service=Objects.requireNonNull(trains(),"STF 自动控制接口不可用");
             if(args[0].equalsIgnoreCase("override")){
                 if(args.length!=2)throw new IllegalArgumentException("/sal override <列车名或UUID>");
-                var matches=service.trains().stream().filter(v->v.train().toString().equalsIgnoreCase(args[1])||v.name().equalsIgnoreCase(args[1])).toList();
-                if(matches.size()!=1)throw new IllegalArgumentException("列车不存在或名称不唯一，请使用UUID");var v=matches.getFirst();var j=state.jobs.get(v.train());
+                var v=view(service,net.skyworld.suite.TrainCommandTargets.resolve(trainCommandNames(service),args[1]));
+                if(v==null)throw new IllegalArgumentException("列车观测不可用");var j=state.jobs.get(v.train());
                 var admin=sender instanceof Player p?p.getUniqueId():UUID.nameUUIDFromBytes(("SAL-ADMIN:"+sender.getName()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                if(j==null&&!v.status().equals("PARKED"))throw new IllegalArgumentException("该车没有SAL任务或自动待命状态");
+                if(j==null){
+                    var control=service.controlState(v.train());String eligible=OrphanOverridePolicy.eligibility(control,v,System.currentTimeMillis());
+                    if(!eligible.equals("ELIGIBLE"))throw new IllegalArgumentException(eligible);
+                    var recovery=state.orphanOverrides.get(v.train());
+                    if(recovery==null){recovery=new Job();recovery.train=v.train();recovery.owner=control.owner()==null?UUID.nameUUIDFromBytes(("SAL-ORPHAN:"+v.train()+":"+admin).getBytes(java.nio.charset.StandardCharsets.UTF_8)):control.owner();
+                        recovery.line="";recovery.overrideAdmin=admin;recovery.phase="OVERRIDE_STOP";recovery.reason="孤立自动状态：停稳并确认撤回旧许可后转手动";state.orphanOverrides.put(v.train(),recovery);}
+                    state.manualStandby.add(v.train());depotHandover.forget(v.train());save();
+                    SalCommandUi.send(sender,"已提交孤立自动状态恢复；保留TR/PT、TIMS与占用，/sal status 查看撤回和移交进度。");return true;
+                }
                 state.manualStandby.add(v.train());depotHandover.forget(v.train());
                 if(j!=null){j.overrideAdmin=admin;j.phase="OVERRIDE_STOP";j.operation=null;j.authorityOperation=null;j.nextRequest=0;j.reason="管理员override：保持制动后移交手动";hold(j,service,j.reason);save();}
                 else {save();String result=service.handoffToManual(AtoProtocol.Packet.RELEASE.header(),v.train(),null,admin);if(!Set.of("RELEASING","ALREADY_MANUAL").contains(result))throw new IllegalArgumentException("override等待："+result);}
@@ -464,13 +499,13 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
                 state.homes.put(id,args[2]);save();SalCommandUi.send(sender,"归属已绑定："+args[2]+"；回库时自动分配停车位");return true;
             }
             if(args.length==2&&Set.of("stop","resume","finish").contains(args[0].toLowerCase(Locale.ROOT))) {
-                var j=state.jobs.get(UUID.fromString(args[1]));if(j==null)throw new IllegalArgumentException("任务不存在");
+                var j=state.jobs.get(net.skyworld.suite.TrainCommandTargets.resolve(trainCommandNames(service),args[1]));if(j==null)throw new IllegalArgumentException("任务不存在");
                 if(args[0].equalsIgnoreCase("stop")){j.phase="PAUSED";j.reason="管理员停止";hold(j,service,j.reason);save();}
                 else if(args[0].equalsIgnoreCase("resume")) {
                     var view=view(service,j.train);if(view==null||view.speedBlocksPerTick()>.001)throw new IllegalArgumentException("列车未停稳或不可见");
                     if(view.owner()!=null&&!view.owner().equals(j.owner))throw new IllegalArgumentException("控制权冲突");
                     String result=service.claim(AtoProtocol.Packet.CLAIM.header(),j.train,j.owner);if(!result.equals("CLAIMED"))throw new IllegalArgumentException(result);
-                    var r=jobRoute(j);r.dependency=capture(validate(r));r.revision=graph().revision;j.dependency=r.dependency;j.revision=r.revision;j.phase="RETURN";j.plan=null;j.berth=null;j.reason="管理员恢复后先回库";j.retries=0;j.alarm="";save();
+                    var r=jobRoute(j);r.dependency=j.depotOnly?captureDepot(j.depot):capture(validate(r));r.revision=graph().revision;j.dependency=r.dependency;j.revision=r.revision;j.phase="RETURN";j.plan=null;j.berth=null;j.reason="管理员恢复后先回库";j.retries=0;j.alarm="";save();
                 } else {
                     var view=view(service,j.train);if(view==null||view.speedBlocksPerTick()>.001||view.integrityHeld())throw new IllegalArgumentException("需完整定位并停稳");
                     hold(j,service,"FINISH");j.phase="FINISHING";j.releaseRetries=0;j.operation=authority().release(j.train,j.owner,j.owner,++j.sequence).toCompletableFuture().exceptionally(ex->"FAILED");save();
@@ -664,9 +699,13 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
         double gap=depotGap(),cruise=Math.max(.05,getConfig().getDouble("cruise-blocks-per-tick",.4)),scarcity=Math.max(0,getConfig().getDouble("dispatch.last-vehicle-penalty-seconds",0));
         long budget=Math.max(50,Math.min(2000,getConfig().getLong("dispatch.compute-budget-ms",500)));
         var targets=new HashMap<String,Topology.Target>();for(var input:inputs)targets.put(input.request().id.toString(),target(input.route().points.getFirst().id));
-        dispatchComputation=CompletableFuture.supplyAsync(()->computeDispatch(g,List.copyOf(inputs),fleet,observations,Map.copyOf(targets),now,gap,cruise,scarcity,budget),dispatchExecutor);
+        double clearance=service.maneuverClearanceBlocks();
+        dispatchComputation=CompletableFuture.supplyAsync(()->computeDispatch(g,List.copyOf(inputs),fleet,observations,Map.copyOf(targets),now,gap,cruise,scarcity,budget,clearance),dispatchExecutor);
     }
     private static DispatchBatch computeDispatch(Topology g,List<DispatchInput> inputs,List<DispatchFleet> fleet,List<AutomaticTrainService.View> observations,Map<String,Topology.Target> targets,long now,double gap,double cruise,double scarcityPenalty,long budget){
+        return computeDispatch(g,inputs,fleet,observations,targets,now,gap,cruise,scarcityPenalty,budget,ManeuverPlanner.CLEARANCE_BLOCKS);
+    }
+    private static DispatchBatch computeDispatch(Topology g,List<DispatchInput> inputs,List<DispatchFleet> fleet,List<AutomaticTrainService.View> observations,Map<String,Topology.Target> targets,long now,double gap,double cruise,double scarcityPenalty,long budget,double clearance){
         long deadline=System.nanoTime()+budget*1_000_000;boolean limited=false;var requests=new ArrayList<DispatchOptimizer.Demand>();var options=new LinkedHashMap<String,DispatchOption>();var notes=new LinkedHashMap<UUID,List<String>>();
         outer: for(var input:inputs){var q=input.request();var r=input.route();requests.add(new DispatchOptimizer.Demand(q.id,q.created));var diagnostics=new ArrayList<String>();notes.put(q.id,diagnostics);if(q.reason!=null&&!q.reason.isBlank())diagnostics.add(q.reason);
             for(var vehicle:fleet){
@@ -675,7 +714,7 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
                 var free=DepotLayout.available(g,observations,v.train(),gap/2,now);
                 if(!free.reason().isEmpty()){DispatchDiagnostics.add(diagnostics,v.name()+"："+free.reason());continue;}
                 try{
-                    var journey=ManeuverPlanner.pickup(g,v,targets.get(q.id.toString()),free,cruise,deadline);
+                    var journey=ManeuverPlanner.pickup(g,v,targets.get(q.id.toString()),free,cruise,deadline,clearance);
                     double eta=journey.seconds(g.scale,cruise)+2;var tangent=Topology.tangent(journey.end());if(tangent[0]*r.dx+tangent[2]*r.dz<0)eta+=8;
                     if(eta>policy.maxPickupSeconds()){DispatchDiagnostics.add(diagnostics,v.name()+" 正向/反向/途中折返：预计接客 "+Math.round(eta)+"s 超过上限 "+policy.maxPickupSeconds()+"s，路径 "+Math.round(journey.length()*g.scale)+"格");continue;}
                     long stock=fleet.stream().filter(t->t.home().equals(home)).count();double scarcity=stock<=1?scarcityPenalty:0;
@@ -731,7 +770,7 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
     private boolean reverseReady(Job j,AutomaticTrainService.View v){
         try{
             var g=graph();var free=DepotLayout.available(g,trains().trains(),j.train,depotGap()/2,System.currentTimeMillis());
-            var next=ManeuverPlanner.reverseAt(g,locate(v),ManeuverPlanner.span(g,v),free);
+            var next=ManeuverPlanner.reverseAt(g,locate(v),ManeuverPlanner.span(g,v),free,trains().maneuverClearanceBlocks());
             var expected=j.journey.legs().get(j.maneuverLeg).plan().parts().getFirst();
             var rear=v.reference(2);
             return next!=null&&rear!=null&&next.edge().id().equals(expected.edge().id())&&Math.abs(next.offset()-expected.from())*g.scale<=.75
@@ -752,28 +791,12 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
     }
     private static boolean fresh(AutomaticTrainService.View v){long age=System.currentTimeMillis()-v.observedAt();return age>=0&&age<=1000;}
     private static AutomaticTrainService.View view(AutomaticTrainService s,UUID id){return s.trains().stream().filter(v->v.train().equals(id)).findFirst().orElse(null);}
-    private void hold(Job j,AutomaticTrainService service,String phase){service.intent(j.train,new AutomaticTrainService.Intent(j.owner,++j.sequence,System.currentTimeMillis()+1000,0,0,true,j.line,"",phase));}
+    private void hold(Job j,AutomaticTrainService service,String phase){service.intent(j.train,AutomaticTrainService.Intent.brakeToStop(j.owner,++j.sequence,System.currentTimeMillis()+1000,j.line,"",phase));}
     private static void resetAuthority(Job j) {
         if(j.authoritySession==null)j.authoritySession=new AuthoritySession();j.authoritySession.reset();j.authorityOperation=null;j.nextRequest=0;
     }
     private static void maintainAuthority(Job j,AutomaticAuthorityService auth,Topology g,long now,List<String> desired) {
-        if(j.authoritySession==null)j.authoritySession=new AuthoritySession();
-        if(j.authorityOperation!=null) {
-            if(!j.authorityOperation.isDone())return;
-            String status=j.authorityOperation.getNow("FAILED");j.authorityOperation=null;
-            if(j.authoritySubmitting&&Set.of("REQUESTED_ACTIVE","REQUESTED","ROUTE_ACTIVE").contains(status))j.authoritySession.accepted(j.authorityRevision,j.authorityPath);
-            else if(!j.authoritySubmitting&&!status.equals("RENEWED"))j.authoritySession.reset();
-            if(!Set.of("RENEWED","REQUESTED_ACTIVE","REQUESTED","ROUTE_ACTIVE").contains(status))j.reason=status;
-        }
-        if(now<j.nextRequest)return;
-        var path=desired==null?j.authoritySession.path():List.copyOf(desired);
-        if(path.isEmpty()||desired==null&&!j.authoritySession.active())return;
-        boolean submit=j.authoritySession.needsSubmit(g.revision,path);
-        if(submit&&desired==null)return;
-        j.nextRequest=now+500;j.authoritySubmitting=submit;j.authorityRevision=g.revision;j.authorityPath=path;
-        j.authorityOperation=(submit?auth.request(AtoProtocol.Packet.AUTHORITY_REQUEST.header(),j.train,j.owner,j.owner,g.revision,path,++j.sequence)
-            :auth.renew(AtoProtocol.Packet.ROUTE_HEARTBEAT.header(),j.train,j.owner,j.owner,g.revision,++j.sequence))
-            .toCompletableFuture().exceptionally(ex->"FAILED");
+        AuthorityMaintenance.step(j,auth,g.revision,now,desired);
     }
     private boolean canReuse(Job j,AutomaticTrainService.View v,Route r) {
         return PlatformReusePolicy.eligible(v,j.owner,target(r.points.getFirst().id).position(),j.phase,j.index,r.points.size()-1,
@@ -790,28 +813,84 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
         var station=state.signs.get(jobRoute(j).points.getFirst().id.substring(8));
         j.dwellUntil=now+Math.round(dwell(j,0)*1000);j.reason="首站接客，站停重新计时";save();
     }
+    private void restoreManagedTrains(AutomaticTrainService service,Topology g){
+        restartNotes.clear();
+        var authoritySource=getServer().getServicesManager().load(OperationalAuthorityService.class);
+        for(var restart:service.restartCandidates()){
+            if(restart.status().equals("RESTORED"))continue;
+            var j=state.jobs.get(restart.train());var observed=VehicleObservation.capture(service);var v=observed.train(restart.train());long now=observed.checkedAt();
+            String issue=restart.reason();
+            try{
+                if(!restart.status().equals("READY")){restartNotes.put(restart.train(),issue);if(j!=null&&j.phase.equals("RESTART_CHECK"))j.reason=issue;continue;}
+                issue=RestartRecovery.eligibility(restart,v,state.manualStandby.contains(restart.train()),state.homes.get(restart.train()),j,now);
+                if(!issue.equals("ELIGIBLE"))throw new IllegalArgumentException(issue);
+                if(authoritySource==null||!ManualOverrideFlow.inactive(authoritySource.operationalSnapshot(),restart.train(),now))throw new IllegalArgumentException("等待STCS确认旧许可失效，车身占用保留");
+                locate(v);DepotLayout.extent(g,v);
+                TopologyDependency dependency=null;boolean adjustment=false;
+                if(restart.parked()){
+                    var target=restart.target();var sign=state.signs.values().stream().filter(s->s.action.equals("depot")&&s.berth().equals(target.berth())
+                        &&s.value.equals(state.homes.get(restart.train()))&&!invalidSigns.contains(s.key())).findFirst().orElse(null);
+                    if(sign==null||now-verifiedSigns.getOrDefault(sign.key(),0L)>3000)throw new IllegalArgumentException("等待原depot牌重新验证");
+                    adjustment=RestartBerthPlan.assess(g,depotSlots().get(target.berth()),target,v,depotTolerance()).adjustment()||j!=null&&j.depotOnly;
+                    if(adjustment){dependency=captureDepot(state.homes.get(restart.train()));if(j==null){j=RestartRecovery.adjustment(restart.train(),state.homes.get(restart.train()),dependency,g.revision);state.jobs.put(j.train,j);save();}}
+                }else{
+                    if(depotSlots().values().stream().noneMatch(s->s.valid()&&s.id().startsWith(state.homes.get(restart.train())+"/")))throw new IllegalArgumentException("原车辆段没有有效停车位");
+                    dependency=j.depotOnly?captureDepot(j.depot):capture(validate(jobRoute(j)));
+                }
+                UUID owner=RestartRecovery.owner(restart);
+                issue=service.restoreAfterRestart(AtoProtocol.Packet.RESTART_RESTORE.header(),restart.train(),restart.ticket(),owner,restart.target(),restart.parked()&&!adjustment);
+                if(!issue.equals("RESTORED"))throw new IllegalArgumentException(issue);
+                if(!restart.parked()||adjustment){
+                    RestartRecovery.returning(j,owner,dependency,g.revision);
+                }
+                save();operatingCache=null;
+                getLogger().info("SAL重启自检完成："+v.name()+"，"+(adjustment?"重新计算中心，申请新MA调整库位":restart.parked()?"恢复原库位待命":"新会话先回库，旧MA不复用"));
+                continue;
+            }catch(IllegalArgumentException ex){issue=Objects.toString(ex.getMessage(),"重启自检未完成");}
+            restartNotes.put(restart.train(),issue);if(j!=null&&j.phase.equals("RESTART_CHECK"))j.reason=issue;
+        }
+    }
     private synchronized void tick() {
-        if(closed||storageFailed)return;var service=trains();var auth=authority();if(service==null||auth==null)return;long now=System.currentTimeMillis();
+        if(closed||storageFailed)return;var service=trains();var auth=authority();if(service==null||auth==null)return;
+        for(var j:List.copyOf(state.orphanOverrides.values())){
+            var observed=VehicleObservation.capture(service);
+            if(ManualOverrideFlow.step(j,observed.train(j.train),service,auth,observed.checkedAt(),()->overrideChannelRelease(j.train))){
+                state.orphanOverrides.remove(j.train);state.manualStandby.add(j.train);save();operatingCache=null;
+                getLogger().info("孤立自动状态恢复完成："+j.train+"；已转手动，TR/PT和TIMS保持保留。");
+                var admin=Bukkit.getPlayer(j.overrideAdmin);if(admin!=null)driverMessage(j.overrideAdmin,SalCommandUi.component("孤立自动状态恢复完成，可 /st drive；TR/PT、TIMS仍需按规程处理。"));
+            }
+        }
         for(var j:List.copyOf(state.jobs.values()))if(j.overrideAdmin!=null){var phase=j.phase;boolean released=j.overrideAuthorityReleased;
-            if(ManualOverrideFlow.step(j,view(service,j.train),service,auth,now,()->overrideChannelRelease(j.train))){state.jobs.remove(j.train);state.manualStandby.add(j.train);save();operatingCache=null;getLogger().info("override完成："+j.train+"，管理员="+j.overrideAdmin+"；可 /st drive，车身占用保留。");var admin=Bukkit.getPlayer(j.overrideAdmin);if(admin!=null)admin.getScheduler().run(this,t->SalCommandUi.send(admin,"override完成："+j.train+"，可 /st drive。TIMS/ATP保持仍保留。"),null);}
+            var observed=VehicleObservation.capture(service);
+            if(ManualOverrideFlow.step(j,observed.train(j.train),service,auth,observed.checkedAt(),()->overrideChannelRelease(j.train))){state.jobs.remove(j.train);state.manualStandby.add(j.train);save();operatingCache=null;getLogger().info("override完成："+j.train+"，管理员="+j.overrideAdmin+"；可 /st drive，车身占用保留。");var admin=Bukkit.getPlayer(j.overrideAdmin);if(admin!=null)admin.getScheduler().run(this,t->SalCommandUi.send(admin,"override完成："+j.train+"，可 /st drive。TIMS/ATP保持仍保留。"),null);}
             else if(!phase.equals(j.phase)||released!=j.overrideAuthorityReleased)save();
         }
         var g=graph();
         // Heartbeat all established routes before dispatch and geometry work for
         // any one train. Waiting for traffic never creates a different route.
-        for(var j:List.copyOf(state.jobs.values()))if(j.overrideAdmin==null
+        var competitionSource=getServer().getServicesManager().load(net.skyworld.sta.api.v11.TrafficCompetitionService.class);
+        var competitionView=competitionSource==null?null:competitionSource.competitionSnapshot();
+        Set<UUID> competitionHeld=new HashSet<>();
+        for(var j:List.copyOf(state.jobs.values()))if(j.overrideAdmin==null&&!j.phase.equals("RESTART_CHECK")){
+            var observed=VehicleObservation.capture(service);
+            if(CompetitionFlow.step(j,observed.train(j.train),service,auth,competitionSource,competitionView,observed.checkedAt()))competitionHeld.add(j.train);
+        }
+        for(var j:List.copyOf(state.jobs.values()))if(j.overrideAdmin==null&&(!competitionHeld.contains(j.train)||j.competition!=null&&j.competition.retainLease)
                 &&Set.of("PICKUP","RUNNING","RETURN","DWELL","DWELL_PICKUP").contains(j.phase))
-            maintainAuthority(j,auth,g,now,null);
-        forgetConfirmedDestructions(now);
-        depotHandovers(service,now);
+            maintainAuthority(j,auth,g,System.currentTimeMillis(),null);
+        forgetConfirmedDestructions(System.currentTimeMillis());
+        restoreManagedTrains(service,g);
+        depotHandovers(service,System.currentTimeMillis());
         captureIdleBerths(service);
-        if(now>=nextDispatch){nextDispatch=now+Math.max(100,getConfig().getLong("dispatch.batch-window-ms",500));dispatchPending(service,auth,g,now);}
+        long dispatchNow=System.currentTimeMillis();if(dispatchNow>=nextDispatch){nextDispatch=dispatchNow+Math.max(100,getConfig().getLong("dispatch.batch-window-ms",500));dispatchPending(service,auth,g,dispatchNow);}
         for(var r:state.routes.values())if(r.published&&(r.revision!=g.revision||r.dependency==null)) {
             try{ensurePublished(r);}catch(IllegalArgumentException ignored){ /* keep invalid routes unpublished */ }
         }
         for(var j:List.copyOf(state.jobs.values())) {
             if(j.overrideAdmin!=null)continue;
-            var v=view(service,j.train);
+            if(competitionHeld.contains(j.train))continue;
+            if(j.phase.equals("RESTART_CHECK"))continue;
+            var observed=VehicleObservation.capture(service);var v=observed.train(j.train);long now=observed.checkedAt();
             if(v==null||!fresh(v)||!j.owner.equals(v.owner())){j.reason="车辆观测/控制权不可用";continue;}
             if(j.revision!=g.revision) {
                 var network=getServer().getServicesManager().load(RailNetworkService.class);
@@ -888,6 +967,8 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
                 if(now>=j.nextRecovery&&j.retries<3&&v.speedBlocksPerTick()<=.001){service.recover(AtoProtocol.Packet.RECOVER.header(),j.train,j.owner);j.retries++;j.nextRecovery=now+5000;}
                 if(j.retries>=3&&now>=j.nextRecovery){j.phase="FAULT";j.reason="TIMS 自动恢复未成功，请检查";save();}continue;
             }
+            // Retry limits belong to one integrity outage, not the lifetime of the job.
+            j.retries=0;j.nextRecovery=0;
             if(j.phase.startsWith("RECOVERY_")){recovery(j,v,service,auth,now);continue;}
             if(j.phase.equals("FINISHING")) {
                 hold(j,service,"结束任务");
@@ -1091,11 +1172,13 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
     }
     private DepotCandidate returnCandidate(AutomaticTrainService.View v,Topology.Location start,DepotLayout.Slot slot,
             java.util.function.Predicate<Topology.Part> routeAvailable,java.util.function.Predicate<Topology.Part> berthAvailable,long deadline) {
-        var arrival=ManeuverPlanner.depot(graph(),v,start,slot,depotTolerance(),routeAvailable,berthAvailable,Math.max(.05,getConfig().getDouble("cruise-blocks-per-tick",.4)),deadline);
+        var arrival=ManeuverPlanner.depot(graph(),v,start,slot,depotTolerance(),routeAvailable,berthAvailable,Math.max(.05,getConfig().getDouble("cruise-blocks-per-tick",.4)),deadline,trains().maneuverClearanceBlocks());
         return arrival==null?null:new DepotCandidate(arrival.journey().first(),targetAt(slot.id(),arrival.fit().middle(),depotTolerance()),slot,arrival.journey());
     }
     private double returnCost(Job j,DepotCandidate candidate,String group){var r=jobRoute(j);double penalty=r.dispatchPolicy==null?30:r.dispatchPolicy.preferenceSeconds();return candidate.journey().seconds(graph().scale,Math.max(.05,getConfig().getDouble("cruise-blocks-per-tick",.4)))+(r.depots.isEmpty()||r.depots.contains(group)?0:penalty);}
     private void returnPlan(Job j,AutomaticTrainService.View v) {
+        if(System.currentTimeMillis()<j.nextReturnPlan)return;
+        j.nextReturnPlan=System.currentTimeMillis()+1000;
         DepotCandidate best=null;String searchIssue="";var g=graph();var service=trains();var slots=depotSlots();long deadline=System.nanoTime()+200_000_000L;
         var fleet=List.copyOf(service.trains());long now=System.currentTimeMillis();
         var available=DepotLayout.available(g,fleet,j.train,depotGap()/2,now);
@@ -1119,15 +1202,31 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
         }
         if(best==null){j.reason="等待可达、未受阻且整列可容纳的中心停车位"+(searchIssue.isBlank()?"":"；"+searchIssue);return;}
         j.berth=best.slot().id();j.parkingTarget=best.target();
-        j.dependency=journeyDependency(jobRoute(j).dependency,best.journey());
+        j.dependency=journeyDependency(j.depotOnly?capture(best.plan()):jobRoute(j).dependency,best.journey());
+        j.nextReturnPlan=0;
         startJourney(j,best.journey(),"RETURN",v);j.reason="按图回库，"+best.journey().reversals()+"次换向";save();
     }
     private static AutomaticTrainService.ParkingTarget markerTarget(SignData berth){return berth==null?null:targetAt(berth.berth(),berth.rail(),.75);}
+    private TopologyDependency captureDepot(String home){
+        TopologyDependency result=null;
+        for(var slot:depotSlots().values())if(slot.valid()&&slot.id().startsWith(home+"/")){
+            var parts=slot.spans().stream().map(s->new Topology.Part(s.edge(),0,s.edge().distanceMeters())).toList();
+            var stamp=capture(new Topology.Plan(parts,parts.stream().mapToDouble(Topology.Part::length).sum(),slot.scale(),graph().revision));
+            result=result==null?stamp:combine(result,stamp);
+        }
+        if(result==null)throw new IllegalArgumentException("车辆段没有可验证的库位");return result;
+    }
     private static AutomaticTrainService.ParkingTarget manualTarget(SignData berth,AutomaticTrainService.View v){
         var middle=v==null?null:v.reference(1);return berth==null||middle==null?null:targetAt(berth.berth(),DepotLayout.pos(middle),.75);
     }
     private SignData handoverBerth(AutomaticTrainService.View v) {
         if(v==null||!fresh(v))return null;var middle=v.reference(1);if(middle==null)return null;
+        var pending=depotHandover.pending(v.train());
+        if(pending!=null&&pending.target.contains(v)){
+            var original=state.signs.values().stream().filter(s->s.action.equals("depot")&&!invalidSigns.contains(s.key())
+                &&s.berth().equals(pending.target.berth())&&markerTarget(s).equals(pending.marker)).findFirst().orElse(null);
+            if(original!=null)return DepotLayout.covers(graph(),v,original.rail())?original:null;
+        }
         return state.signs.values().stream().filter(s->s.action.equals("depot")&&!invalidSigns.contains(s.key())&&DepotLayout.covers(graph(),v,s.rail()))
             .min(java.util.Comparator.comparingDouble(s->s.rail().squared(DepotLayout.pos(middle)))).orElse(null);
     }
@@ -1142,38 +1241,105 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
                 ||!player.hasPermission("skyatolite.driver")||!player.hasPermission("skytrain.use")
                 ||!service.manualDrivers().contains(offer.driver)
                 ||!DepotHandover.ready(view(service,offer.driver.train()),offer.target,System.currentTimeMillis()))return;
-            player.sendMessage(SalCommandUi.component("可移交至 "+offer.target.berth()+"；六位确认码："+token+"。输入 /sal handover "+token+" 或点击确认。 ")
+            player.sendMessage(SalCommandUi.component("可移交至 "+offer.target.berth()+"；确认并 /st release 后以enforce纳管，TIMS/TR/PT不自动解除。六位确认码："+token+"。输入 /sal handover "+token+" 或点击确认。 ")
                 .append(Component.text("[确认SAL纳管]",net.kyori.adventure.text.format.NamedTextColor.BLUE).clickEvent(ClickEvent.runCommand("/sal handover "+token))));
             depotHandover.delivered(offer,token);
         }},null);
     }
     private void depotHandovers(AutomaticTrainService service,long now) {
         boolean changed=false;
+        var drivers=List.copyOf(service.manualDrivers());
+        var receipts=List.copyOf(service.manualReleases());
+        now=System.currentTimeMillis();
         // Receipts are published under STF's driver lock before the no-driver snapshot.
-        for(var receipt:service.manualReleases())if(!receipt.receipt().equals(state.seenManualReleases.get(receipt.train()))) {
+        for(var receipt:receipts)if(!receipt.receipt().equals(state.seenManualReleases.get(receipt.train()))) {
+            long receiptNow=System.currentTimeMillis();
+            if(receipt.releasedAt()>receiptNow)continue; // Never consume evidence newer than the poll clock.
             state.seenManualReleases.put(receipt.train(),receipt.receipt());state.manualStandby.add(receipt.train());changed=true;
-            var offer=depotHandover.release(receipt,now);if(offer==null)continue;
+            boolean confirmed=depotHandover.expects(receipt);
+            var offer=depotHandover.release(receipt,receiptNow);
+            if(offer==null){
+                if(confirmed&&receiptNow-receipt.releasedAt()>1500){
+                    handoverNotes.put(receipt.train(),"释放回执已过期，保持手动；请重新 /st drive、确认并 /st release");
+                    driverMessage(receipt.driver(),SalCommandUi.component("移管未完成：释放回执已过期，请重新 /st drive、确认并 /st release。"));
+                }continue;
+            }
             var v=view(service,receipt.train());var berth=handoverBerth(v);
             if(v==null||!fresh(v)||v.owner()!=null||!v.status().equals("IDLE")||v.speedBlocksPerTick()>.001
                 ||v.integrityHeld()||berth==null||!offer.target.contains(v)||!markerTarget(berth).equals(offer.marker)||state.jobs.containsKey(v.train())) {
+                handoverNotes.put(receipt.train(),"移管拒绝：位置、停稳、保护状态或控制权已变化；保持手动");
                 driverMessage(receipt.driver(),SalCommandUi.component("移管未完成：列车位置、停稳状态或控制权已变化，仍保留手动状态。"));continue;
             }
             String result=service.acceptDepotHandover(AtoProtocol.Packet.DEPOT_HANDOVER_COMMIT.header(),v.train(),UUID.nameUUIDFromBytes(("SAL-PARK:"+v.train()+":"+berth.value).getBytes(java.nio.charset.StandardCharsets.UTF_8)),offer.target,receipt);
             if(result.equals("PARKED")) {
+                handoverNotes.put(v.train(),"移管完成：PARKED @ "+berth.berth());
                 state.homes.put(v.train(),berth.value);state.manualBerths.put(v.train(),berth.berth());state.manualStandby.remove(v.train());
                 driverMessage(receipt.driver(),SalCommandUi.component("移管完成："+v.name()+" 已在 "+berth.berth()+" 转为SAL自动待命。"));
-            } else driverMessage(receipt.driver(),SalCommandUi.component("移管未完成："+result+"；仍保留手动状态。"));
+            } else {handoverNotes.put(v.train(),"移管拒绝："+result);driverMessage(receipt.driver(),SalCommandUi.component("移管未完成："+result+"；仍保留手动状态。"));}
         }
         Set<UUID> eligible=new HashSet<>();
-        for(var driver:service.manualDrivers()) {
+        for(var driver:drivers) {
+            var v=view(service,driver.train());
+            if(v==null||!fresh(v)||!v.status().equals("MANUAL_DRIVER")||!service.manualDrivers().contains(driver))continue;
+            changed|=retireManualTask(driver,view(service,driver.train()),now);
             if(state.jobs.containsKey(driver.train()))continue;
             changed|=state.manualStandby.add(driver.train());
-            var v=view(service,driver.train());var berth=handoverBerth(v);if(berth==null)continue;
-            var target=manualTarget(berth,v);if(!DepotHandover.ready(v,target,now))continue;
-            eligible.add(driver.train());var offer=depotHandover.observe(driver,v,target,now);
+            var berth=handoverBerth(v);
+            // An IDLE view with an older driver snapshot is explicit release in flight.
+            // Keep confirmed consent for the following receipt poll.
+            if(berth==null){depotHandover.uncertain(driver,v,System.currentTimeMillis());continue;}
+            var target=manualTarget(berth,v);long observeNow=System.currentTimeMillis();
+            if(!DepotHandover.ready(v,target,observeNow)){depotHandover.uncertain(driver,v,observeNow);continue;}
+            eligible.add(driver.train());var offer=depotHandover.observe(driver,v,target,observeNow);
             if(offer!=null){offer.marker=markerTarget(berth);offerMessage(offer);}
         }
-        depotHandover.retain(eligible);if(changed)save();
+        depotHandover.retain(eligible,System.currentTimeMillis());if(changed)save();
+    }
+    private boolean retireManualTask(AutomaticTrainService.ManualDriver driver,AutomaticTrainService.View v,long now){
+        var source=getServer().getServicesManager().load(OperationalAuthorityService.class);var old=state.jobs.get(driver.train());
+        if(!ManualTaskRetirement.allowed(old,driver,v,source==null?null:source.operationalSnapshot(),now))return false;
+        state.jobs.remove(driver.train(),old);state.manualStandby.add(driver.train());depotHandover.forget(driver.train());operatingCache=null;
+        save();return true;
+    }
+    private void signInfo(Player player){
+        long now=System.currentTimeMillis();var location=player.getLocation();String world=location.getWorld().getName();
+        var nearby=state.signs.values().stream().filter(s->s.world.equals(world)
+            &&Math.pow(s.x+.5-location.getX(),2)+Math.pow(s.y+.5-location.getY(),2)+Math.pow(s.z+.5-location.getZ(),2)<=64)
+            .sorted(java.util.Comparator.comparingDouble(s->Math.pow(s.x+.5-location.getX(),2)+Math.pow(s.y+.5-location.getY(),2)+Math.pow(s.z+.5-location.getZ(),2)))
+            .limit(4).toList();
+        if(nearby.isEmpty()){SalCommandUi.send(player,"8格内没有SAL已登记牌子。请确认牌头、设备是否登记以及所在世界；本命令不扫描或注册设备。");return;}
+        var service=trains();var fleet=service==null?List.<AutomaticTrainService.View>of():List.copyOf(service.trains());
+        var network=getServer().getServicesManager().load(RailNetworkService.class);Topology topology=null;
+        try{topology=graph();}catch(IllegalArgumentException ex){SalCommandUi.send(player,"RailGraph不可用："+ex.getMessage());}
+        SalCommandUi.send(player,"§9附近SAL设备（最多4个，按距离）；只读，不申请许可或更改纳管状态。");
+        for(var s:nearby){
+            SalCommandUi.send(player,s.action+" · "+s.value+" / "+s.option+" @ "+s.key()+"；登记=true 验证="
+                +(invalidSigns.contains(s.key())?"INVALID":verifiedSigns.containsKey(s.key())?"已实物核对，age="+(now-verifiedSigns.get(s.key()))+"ms":"等待实物核对")
+                +"；轨道="+s.rx+","+s.ry+","+s.rz+"；STA="+(service==null?"不可用":"可用")+" RailGraph="+(network==null?"不可用":"已连接"));
+            if(s.action.equals("awake")){
+                var r=state.routes.get(s.value);SalCommandUi.send(player,"叫车绑定：线路="+s.value+" 始发站="+s.option+"；"
+                    +(s.legacyAwake?"旧格式已禁用":r==null?"线路不存在":"发布="+r.published+" 验证="+r.validated+" version="+r.publicationVersion));
+                for(var q:state.pendingCalls.stream().filter(q->Objects.equals(q.line,s.value)).limit(5).toList())SalCommandUi.send(player,"排队 "+q.station+"："+q.reason);
+                for(var d:state.dispatchHistory.reversed().stream().filter(d->Objects.equals(d.line(),s.value)).limit(3).toList())SalCommandUi.send(player,"历史 "+d.station()+" "+d.status()+"："+d.reason());
+            }
+            if(s.action.equals("station"))SalCommandUi.send(player,"停车点名称="+s.option+" 停站="+s.number+"秒；引用线路="
+                +state.routes.values().stream().filter(r->r.points.stream().anyMatch(p->p.id.equals("station:"+s.key()))).map(r->r.name+(r.published?"[已发布]":"[未发布]")).toList());
+            if(s.action.equals("depot")){
+                int count=0;
+                for(var v:fleet){if(!v.world().equals(s.world)||v.body().stream().noneMatch(p->Math.pow(p.x()-s.rail().x(),2)+Math.pow(p.y()-s.rail().y(),2)+Math.pow(p.z()-s.rail().z(),2)<=1024)
+                        &&Math.pow(v.x()-s.rail().x(),2)+Math.pow(v.y()-s.rail().y(),2)+Math.pow(v.z()-s.rail().z(),2)>1024)continue;
+                    boolean covered=topology!=null&&DepotLayout.covers(topology,v,s.rail());var job=state.jobs.get(v.train());
+                    String reason=invalidSigns.contains(s.key())?"牌子无效":job!=null?"已有SAL任务，需确认旧控制权/许可是否已释放":!covered?"未确认车身覆盖此牌位":DepotHandover.reason(v,manualTarget(s,v),now);
+                    SalCommandUi.send(player,SalInfo.train(v,covered,reason,job,now));
+                    SalCommandUi.send(player,"归属="+state.homes.get(v.train())+" 手动保留="+state.manualStandby.contains(v.train())+"；重启="+restartNotes.getOrDefault(v.train(),"无等待记录"));
+                    if(handoverNotes.containsKey(v.train()))SalCommandUi.send(player,"移管进度："+handoverNotes.get(v.train()));
+                    SalCommandUi.send(player,"确认申请："+depotHandover.status(v.train(),now));
+                    if(state.orphanOverrides.containsKey(v.train()))SalCommandUi.send(player,"孤立自动状态恢复："+state.orphanOverrides.get(v.train()).reason);
+                    if(++count>=8)break;
+                }
+                if(count==0)SalCommandUi.send(player,"32格内没有可用车辆观测；未加载/缺失的车辆不能据此视为不存在。");
+            }
+        }
     }
     private void captureIdleBerths(AutomaticTrainService service) {
         for(var v:service.trains())if(!state.manualStandby.contains(v.train())&&v.owner()==null&&v.status().equals("IDLE")&&fresh(v)&&!v.integrityHeld()&&!state.jobs.containsKey(v.train())) {
@@ -1194,6 +1360,7 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
             &&now>=receipt.sampledAtMillis()&&now-receipt.sampledAtMillis()<=1500
             &&roster.stream().noneMatch(other->other.train().equals(receipt.train())&&!other.removed())) {
             changed|=state.jobs.remove(receipt.train())!=null;
+            changed|=state.orphanOverrides.remove(receipt.train())!=null;
             changed|=state.homes.remove(receipt.train())!=null;changed|=state.manualBerths.remove(receipt.train())!=null;
             changed|=state.manualStandby.remove(receipt.train());
             changed|=state.seenManualReleases.remove(receipt.train())!=null;
@@ -1256,6 +1423,7 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
             valid=actual.action().equals(s.action)&&actual.value().equals(s.value)&&(actual.option().equals(s.option)||s.action.equals("station")&&actual.option().equals(s.legacyOption));
         }catch(RuntimeException ignored){}
         if(valid) {
+            verifiedSigns.put(id,System.currentTimeMillis());
             invalidSigns.remove(id);
             if(s.action.equals("awake")&&!power.containsKey(id)) {
                 boolean on=b.isBlockPowered()||b.isBlockIndirectlyPowered();
@@ -1263,17 +1431,21 @@ public final class SkyATOLitePlugin extends JavaPlugin implements Listener,Comma
                 power.put(id,on);
             }
         } else if(invalidSigns.add(id)) {
+            verifiedSigns.remove(id);
             for(var r:state.routes.values())if(r.points.stream().anyMatch(p->p.id.equals("station:"+id)))r.published=false;
             for(var j:state.jobs.values())if(jobRoute(j).points.stream().anyMatch(p->p.id.equals("station:"+id))
                     ||s.action.equals("depot")&&s.berth().equals(j.berth)) {j.phase="FAULT";j.reason="引用的牌子被移除或改写";}
             save();
         }
     }
+    private Map<UUID,String> trainCommandNames(AutomaticTrainService service){
+        var names=new LinkedHashMap<UUID,String>();if(service!=null)for(var v:service.trains())names.put(v.train(),v.name());return names;
+    }
     public List<String> onTabComplete(CommandSender sender,Command command,String alias,String[] args) {
-        if(args.length==1&&!sender.hasPermission("skyatolite.admin")&&sender.hasPermission("skyatolite.driver"))return List.of("release","handover");
+        if(args.length==1&&!sender.hasPermission("skyatolite.admin")&&sender.hasPermission("skyatolite.driver"))return List.of("info","release","handover");
         if(!sender.hasPermission("skyatolite.admin"))return List.of();
-        if(args.length==1)return List.of("help","route","station","train","awake","status","stop","resume","finish","override","release","handover");
-        if(args.length==2&&args[0].equalsIgnoreCase("override")){var service=trains();return service==null?List.of():service.trains().stream().map(AutomaticTrainService.View::name).toList();}
+        if(args.length==1)return List.of("help","info","route","station","train","awake","status","stop","resume","finish","override","release","handover");
+        if(args.length==2&&Set.of("override","stop","resume","finish").contains(args[0].toLowerCase(Locale.ROOT)))return net.skyworld.suite.TrainCommandTargets.complete(trainCommandNames(trains()),args[1]);
         if(args.length==2&&args[0].equalsIgnoreCase("route"))return List.of("create","bind","choose","direction","depot","supply","list","remove","validate","publish","preview","close","resolve","retire","delete");
         synchronized(this){if(args.length==3&&args[0].equalsIgnoreCase("route"))return List.copyOf(state.workspace.entries.keySet());}
         return List.of();

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$ReleaseName = 'SkyRail-Suite-2026.11.24')
+param([string]$ReleaseName = 'SkyRail-Suite-2026.12.02')
 $ErrorActionPreference = 'Stop'
 if ($ReleaseName -notmatch '^[A-Za-z0-9.-]+$') { throw 'Invalid release name' }
 $root = Split-Path $PSScriptRoot -Parent
@@ -22,13 +22,13 @@ foreach ($folder in @('Common/doc','STA/tools','STCS/tools')) {
     foreach ($file in Get-ChildItem -LiteralPath $sourceDirectory -File -Recurse) {
         $relative = $file.FullName.Substring($sourceDirectory.Length+1)
         if ($relative -match '(^|[\\/])(target|artifacts|dist|node_modules|__pycache__|\.git)([\\/]|$)') { continue }
-        if ($file.Extension -notin @('.md','.py','.ps1','.cmd','.bat','.txt','.json','.yml','.yaml')) { throw "Unexpected documentation/tool file: $relative" }
+        if ($file.Extension -notin @('.md','.py','.ps1','.cmd','.bat','.txt','.json','.svg','.mmd','.yml','.yaml')) { throw "Unexpected documentation/tool file: $relative" }
         $targetFile = Join-Path $destination $relative
         New-Item -ItemType Directory -Force -Path (Split-Path $targetFile -Parent) | Out-Null
         Copy-Item -LiteralPath $file.FullName -Destination $targetFile
     }
 }
-foreach ($name in @('README.md','VALIDATION.md','Common/LICENSE','Common/ASSET-LICENSE.md','Common/logo.png','Common/CHANGELOG.md','Common/validate-docs.cjs','SkyATO-Lite/README.md','Latest/SHA256.json')) {
+foreach ($name in @('LICENSE','LICENSES.md','README.md','VALIDATION.md','Common/LICENSE','Common/LICENSE-AGPL','Common/ASSET-LICENSE.md','Common/logo.png','Common/CHANGELOG.md','Common/validate-docs.cjs','SkyATO-Lite/README.md','Latest/SHA256.json')) {
     $destination = Join-Path $stage $name
     New-Item -ItemType Directory -Force -Path (Split-Path $destination -Parent) | Out-Null
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $destination

@@ -90,7 +90,7 @@ public final class ShadowRuntimeTest {
                 assert authority(runtime).state().equals("INACTIVE") : "TIMS recovery must not restore old intent";
                 runtime.command(driver,"request");assert authority(runtime).state().equals("ALLOCATED_SHADOW");
                 graph=new RailGraph(2,256,1,graph.nodes,graph.edges,graph.unresolved);runtime.tick();
-                assert authority(runtime).state().equals("INACTIVE") : "rebuild invalidates intent";
+                assert authority(runtime).state().equals("ALLOCATED_SHADOW") : "Unchanged rebuild retains intent; revision alone is not a topology fault";
             }
             var config=new org.bukkit.configuration.file.YamlConfiguration();
             config.loadFromString("ma: {look-ahead-meters: 600, lock-distance-meters: 150, max-authority-distance-meters: 30}");

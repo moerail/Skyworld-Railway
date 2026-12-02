@@ -1,5 +1,33 @@
 # SkyRail Suite — Detailed English manual
 
+**Licensing (2026-12-02): STF/STA — MIT; STCS/SAL/SkyPCC — AGPL-3.0-only.** [Scope / 许可范围](../LICENSES.md).
+
+**[2026-12-01 · STCS 4.4.4 / STF 5.1.14]** Use `/stcs admin active true|false`; `enforce` remains a compatibility alias. `false` enters RECOVERING; stop before enabling a target channel. Persisted `ACTIVE` is unchanged.
+
+**[FIXED · 2026-11-30 · STCS 4.4.3 / STF 5.1.13 / SAL 0.9.8]** Breaks and repairs require two consistent physical observations. Published graph versions count topology edits independently of scan attempts. STCS and onboard STF preserve unaffected MA dependencies during graph handoff without restoring consumed distance. Update standard STF and STCS together; retain STA 2.10.3. [Rules and acceptance](doc/SCOPED-GRAPH-UPDATES.en.md)
+
+**[FIXED · STCS4.4.2 · 2026-11-29]** Scan loaded chunks only; unloaded boundaries and scan limits retain known connections with separate diagnostics, without revision churn. Graph edits preserve unrelated trains’ MA demand, reservations and direction after complete path checks. Real breaks and all protective conditions remain effective. [Details / 详细规则](doc/SCOPED-GRAPH-UPDATES.en.md)
+
+**[FIXED / ADDED · 2026-11-29 · STA2.10.3 / STF5.1.10 / SAL0.9.7]** Normal holds brake along the configured curve and retain the previous target. Hard stops synchronize model speed and old motion targets; each member reports real zero velocity. Valid depot returns continue with silent MA renewal when resources permit; real reversals still require standstill. MA, EoA, TIMS, TR/PT and occupancy protection remain. [Details / 详细规则](doc/BRAKING-AND-HARD-STOP.en.md)
+
+**[FIXED / ADDED · 2026-11-29 · STF5.1.9 / SAL0.9.6 / PCC2.7.2]** Capture vehicle frames before checking the clock, avoiding false future-frame holds during initial station reversal; reuse coherent body/intent observations. Interpolate the final edge endpoint to avoid empty fractional sampling. Reversal and unavailable-intent diagnostics expose specific conditions; genuine stop, TIMS, TR/PT and MA gates remain. [Details / 详细规则](doc/TURNBACK-OBSERVATION.en.md)
+
+**[ADDED / FIXED · 2026-11-28 · SAL0.9.5 / STF5.1.8 / STA2.10.2 / PCC2.7.1]** Refit depot centres after restart; adjustment requires self-checks and fresh MA, with alternate fitting slots when needed. Prefer simple shortest routes; use STA-reported whole-tail point clearance for reversals. PCC adds read-only driving intentions, directed legs and reversal markers, hides stale data, and hides engineering track lines with the infrastructure layer. TR/PT, TIMS and occupancy protection remain. [Details / 详细规则](doc/DEPOT-RESTART-AND-INTENT.en.md)
+
+**[FIXED · SAL0.9.4 · 2026-11-28]** Changed route demand no longer starves behind the old heartbeat throttle. Queue the latest validated path during asynchronous replies, then submit it before renewing again. One operation remains in flight; unchanged paths renew silently, rejected demand remains rate-limited. STCS/STA, graph/reset fences, occupancy and protection remain authoritative. [Details / 详细规则](doc/SAL-AUTHORITY-TRANSITION.en.md)
+
+**[FIXED / ADDED · 2026-11-28 · STF 5.1.7 / SAL 0.9.3 / STCS 4.4.1 / STA 2.10.1]** Manual takeover clears stale automatic properties. Administrators can override orphan automatic state without an SAL task, after verified standstill and old-authority withdrawal; TIMS and TR/PT remain. SAL stop/resume/finish/override accept train names with prefix Tab completion and retain UUID compatibility; STCS train selectors also accept names. Device/group IDs are unchanged. Read-only /stcs automatic <train-name> and SAL path-end diagnostics help investigate short MA. [Details / 详细规则](doc/MANUAL-CONTROL-STATE.en.md)
+
+**[FIXED · SAL 0.9.2 · 2026-11-28]** Displayed consent codes survive missing/stale/temporarily unknown-body polls within the original30s deadline; clicking still requires fresh complete standstill proof. Real movement, leaving the position, lease or protection changes cancel. Preserve the original nearby berth while valid. Errors and /sal info distinguish expiry/replacement/movement/lease and show remaining time without exposing codes. Includes0.9.1 receipt-race fixes. [Details / 详细规则](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+**[FIXED · SAL 0.9.1 · 2026-11-28]** Fix the receipt/driver snapshot race leaving confirmed /st release handovers IDLE. Confirmed consent awaits the original lease’s fresh explicit receipt; future or pre-consent receipts do not consume it. The30s operation deadline and1500ms receipt freshness remain. Driver absence is not consent; real protections remain. /sal info adds handover progress. [Details / 详细规则](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+**[ADDED / FIXED · 2026-11-28 · STA 2.10.0 / STCS 4.4.0 / SAL 0.9.0 / PCC 2.7.0]** STCS detects automatic reservation wait cycles. After a configurable continuous five-second batch stop, SAL releases old MA through STA and STCS admits one train at a time. Late arrivals wait for the next batch; the entire preceding body and reservations must clear. Bodies already in the zone, real faults and graph changes hold. PCC displays progress. Own historical point locks use guarded stop/withdrawal; foreign locks remain protected. [Details / 详细规则](doc/TRAFFIC-COMPETITION.en.md)
+
+**[ADDED / FIXED · 2026-11-28 · STF 5.1.6 / SAL 0.8.2]** Retain transient TIMS Trip provenance after acknowledgement so CONFIRMED trains can complete automatic recovery from attributable TR. Independent Trips, PT and real faults remain held. A fresh manual desk and withdrawn old SAL permission allow retirement of that train’s stale job and depot prompts. Other trains remain independent. New read-only /sal info inspects registered signs within eight blocks, bindings, nearby trains and handover rejection reasons. [Details / 详细规则](doc/SAL-RECOVERY-DIAGNOSTICS.en.md)
+
+**[ADDED / CHANGED · 2026-11-27 · STA 2.9.3 / STF 5.1.5 / SAL 0.8.1]** SHADOW/BYPASS manual trains may request depot handover. Driver consent followed by explicit `/st release` atomically enables ACTIVE (active) and SAL standby. Real TIMS faults, TR/PT, dispatcher holds and isolation are never cleared automatically. After restart, proven SAL ownership needs two seconds of fresh self-checks and withdrawn old permissions: parked trains resume standby; previously operating jobs request new permission and return to depot before standby. Old MA/reversals are not replayed. Legacy files need one inspected manual handover after upgrading. [Details / 详细规则](doc/SAL-ENFORCE-AND-RESTART.en.md)
+
 **[ADDED / FIXED · SAL 0.8.0 / STF 5.1.4 · 2026-11-26]** Depot prompts retry and refresh expired consent with the STF stop threshold. Pickup and return share segmented intermediate-reversal routing through STCS release and STA reversal. Chunk-loading holds retain manual hotbar power selection while inhibiting actual traction. [Details](doc/SAL-MANEUVERS-AND-HANDOVER.en.md)
 
 **[FIX · SAL 0.7.7 / STCS 4.3.6 · 2026-11-26]** Concurrent returns retain their selected path and berth; STCS handles temporary throat traffic by limiting/extending MA. Automatic point alignment cannot withdraw another train’s MA. Destination clearance, stored-train obstacles and real-fault checks remain. [Concurrent returns](doc/SAL-RETURN-TRAFFIC.en.md)
@@ -80,11 +108,11 @@ Distribution dated 2026-11-24, consolidated from the previous detailed Manuel an
 
 | File / component | Version | Responsibility |
 | --- | --- | --- |
-| SkyworldTrainAPI / STA | **2.9.2** | Typed contracts, telemetry and driving/dispatch services; not a server core |
-| SkyTrainFolia / STF | **5.1.4** | Consists, entity physics, chunk tickets, manual driving, TIMS, ATP and actuation |
-| STCS | **4.3.6** | Infrastructure, RailGraph, localisation, occupancy, reservations, MA and route/point arbitration |
-| SkyATO-Lite / SAL | **0.8.0** | Operating plans, calls, dwell, passenger titles, depot return and handover; no direct entity manipulation |
-| SkyPCC / PCC | **2.6.4** | Infrastructure/operating web maps, depot lists and controlled dispatch actions |
+| SkyworldTrainAPI / STA | **2.10.4** | Typed contracts, telemetry and driving/dispatch services; not a server core |
+| SkyTrainFolia / STF | **5.1.17** | Consists, entity physics, chunk tickets, manual driving, TIMS, ATP and actuation |
+| STCS | **4.4.6** | Infrastructure, RailGraph, localisation, occupancy, reservations, MA and route/point arbitration |
+| SkyATO-Lite / SAL | **0.9.9** | Operating plans, calls, dwell, passenger titles, depot return and handover; no direct entity manipulation |
+| SkyPCC / PCC | **2.7.3** | Infrastructure/operating web maps, depot lists and controlled dispatch actions |
 
 ## Contents
 
@@ -112,11 +140,11 @@ Distribution dated 2026-11-24, consolidated from the previous detailed Manuel an
 
 | File / component | Version | Responsibility |
 | --- | --- | --- |
-| SkyworldTrainAPI / STA | **2.9.2** | Typed contracts, telemetry and driving/dispatch services; not a server core |
-| SkyTrainFolia / STF | **5.1.4** | Consists, entity physics, chunk tickets, manual driving, TIMS, ATP and actuation |
-| STCS | **4.3.6** | Infrastructure, RailGraph, localisation, occupancy, reservations, MA and route/point arbitration |
-| SkyATO-Lite / SAL | **0.8.0** | Operating plans, calls, dwell, passenger titles, depot return and handover; no direct entity manipulation |
-| SkyPCC / PCC | **2.6.4** | Infrastructure/operating web maps, depot lists and controlled dispatch actions |
+| SkyworldTrainAPI / STA | **2.10.4** | Typed contracts, telemetry and driving/dispatch services; not a server core |
+| SkyTrainFolia / STF | **5.1.17** | Consists, entity physics, chunk tickets, manual driving, TIMS, ATP and actuation |
+| STCS | **4.4.6** | Infrastructure, RailGraph, localisation, occupancy, reservations, MA and route/point arbitration |
+| SkyATO-Lite / SAL | **0.9.9** | Operating plans, calls, dwell, passenger titles, depot return and handover; no direct entity manipulation |
+| SkyPCC / PCC | **2.7.3** | Infrastructure/operating web maps, depot lists and controlled dispatch actions |
 
 **[ADDED · 2026-11-21]** This release delivers SAL preset routes and depot movements, bidirectional manual/automatic handover, incremental RailGraph maintenance, executable MA/ATP presentation, an independent PCC operating map and themed commands. SAL uses a blue `[SkyATO-Lite]` prefix; STF is grey and STCS yellow. Legacy default prefixes migrate; custom prefixes remain. Version output includes SAL and no longer claims ATP is inactive.
 
@@ -135,7 +163,7 @@ Distribution dated 2026-11-24, consolidated from the previous detailed Manuel an
 1. Extract the complete ZIP. Back up worlds and plugins, stop the server, then copy the five JARs from the distribution plugins/ into the server plugins/. Remove older copies of the same modules; do not install the documentation folder as a plugin.
 2. Start to generate defaults and verify all five plugins enable. Stop, merge configuration, and restart fully. Do not hot-unload the suite. Not every missing setting is automatically written into older files.
 3. Check `/st version en`, `/stcs status` and `/sal help`. Open http://127.0.0.1:8765/ on the server machine and hard-refresh after web updates. Remote publishing needs administrator-managed proxy/authentication.
-4. `/st reload` also reloads train data: stop every train first. STCS/PCC configuration requires a restart. Persisted SAL jobs restart as RECOVERY_REQUIRED; inspect them and resume by returning to the depot, not by blindly continuing.
+~~4. `/st reload` also reloads train data: stop every train first. STCS/PCC configuration requires a restart. Persisted SAL jobs restart as RECOVERY_REQUIRED; inspect them and resume by returning to the depot, not by blindly continuing.~~ **[2026-11-27]** See the conditional RESTART_CHECK policy above.
 5. Never clear ledgers as an upgrade step. SHA256 lists identify files, not compatibility of arbitrary world/data combinations. Source is archived under Source; linked contracts and images are included.
 
 ```text
@@ -146,7 +174,7 @@ SkyATO-Lite-0.8.0.jar
 SkyPCC-2.6.4.jar
 ```
 
-[SHA256](../Latest/SHA256.json) · [LICENSE](LICENSE) · [ASSET-LICENSE](ASSET-LICENSE.md)
+[SHA256](../Latest/SHA256.json) · [Component licenses](../LICENSES.md) · [ASSET-LICENSE](ASSET-LICENSE.md)
 
 <a id="section-3"></a>
 
@@ -299,7 +327,7 @@ Property syntax also accepts `property <train> get <key>` and `property <train> 
 | `/stcs admin isolate true\|false` | Train-control isolation |
 | `/stcs admin bypass true\|false` | Supervision bypass |
 | `/stcs admin shadow true\|false` | Shadow testing |
-| `/stcs admin enforce true\|false` | Explicit experimental active channel; `false` returns to RECOVERING |
+| `/stcs admin active true\|false` | Explicit experimental active channel; `false` returns to RECOVERING |
 | `/stcs sr <train-name> <target-device-uuid>` | `stcs.admin`; approve pending SR to a reachable infrastructure node |
 | `/stcs occupancy [train-name\|uuid]` | `stcs.admin`; retained occupancy/member observations |
 | `/stcs rebuild` | **[CHANGED]** STCS owns the physical graph. Equipment/track edits trigger local updates; point setting alone is not topology. rebuild prioritises loaded sources near the administrator, then other loaded sources, stopping at unloaded boundaries. |
@@ -539,9 +567,9 @@ Any published circular stop can be the departure: calling B rotates A→B→C→
 /sal train home maintown
 /sal awake MainTour MainStart
 /sal status
-/sal stop <trainUUID>
-/sal resume <trainUUID>
-/sal finish <trainUUID>
+/sal stop <train-name>
+/sal resume <train-name>
+/sal finish <train-name>
 ```
 
 After a default500ms batch window, reuse a matching published-version/entry pickup, otherwise maximum-cardinality minimum-cost matching assigns SAL parked vehicles. Legal paths, body obstacles, fresh complete observations, ownership and existing tasks are hard filters. Cost is approximate pickup seconds plus nonpreferred penalty (default30s) and optional stock penalty; pickup cap120s. Age influences priority; requests expire after120s with reasons.
@@ -550,7 +578,7 @@ A dedicated JVM worker computes immutable snapshots only. SAL rechecks graph/pub
 
 Existing SAL parked stock needs no new consent. A stopped manual train overlapping depot gets a six-digit code after3s, or request it immediately with /sal handover. Confirm /sal handover <code>, then the driver executes /st release. Release alone is not consent. /sal release releases returned standby stock, then /st drive takes manual control.
 
-Restart cancels uncommitted requests; existing tasks remain RECOVERY_REQUIRED. Storage, localisation or MA failures cannot be overridden by a low dispatch cost. GLOBAL return considers any suitable group; RESTRICTED stays within permitted groups. Centre parking and whole-body space checks remain. ETA omits full congestion/acceleration modelling; no proactive redistribution or arbitrary multi-reversal is included.
+~~Restart cancels uncommitted requests; existing tasks remain RECOVERY_REQUIRED. Storage, localisation or MA failures cannot be overridden by a low dispatch cost. GLOBAL return considers any suitable group; RESTRICTED stays within permitted groups. Centre parking and whole-body space checks remain. ETA omits full congestion/acceleration modelling; no proactive redistribution or arbitrary multi-reversal is included.~~ **[2026-11-27]** See the conditional RESTART_CHECK policy above.
 
 [Shared-dispatch contract](doc/SAL-SHARED-DISPATCH.en.md) · [Chinese production test guide](../SkyATO-Lite/TEST.zh.md)
 
@@ -790,9 +818,9 @@ node SkyPCC/tests/operating-map-browser.cjs
 ./Common/package-source.ps1
 ```
 
-MIT code/document licensing and separate image permissions are included. The new command presentation does not alter STA contracts, SAL actions, entity-thread ownership or STCS authority decisions.
+Component licenses (STF/STA MIT; STCS/SAL/SkyPCC AGPL-3.0-only) and separate image permissions are included. The new command presentation does not alter STA contracts, SAL actions, entity-thread ownership or STCS authority decisions.
 
-[LICENSE](LICENSE) · [ASSET-LICENSE](ASSET-LICENSE.md) · [TrainCarts](https://github.com/bergerhealer/TrainCarts) · [BKCommonLib](https://github.com/bergerhealer/BKCommonLib)
+[Component licenses](../LICENSES.md) · [ASSET-LICENSE](ASSET-LICENSE.md) · [TrainCarts](https://github.com/bergerhealer/TrainCarts) · [BKCommonLib](https://github.com/bergerhealer/BKCommonLib)
 
 ## Previous manual and removed instructions
 

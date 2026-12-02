@@ -1,0 +1,5 @@
+# Presentation language is shared with STF's languages.yml.
+# /train language and /st language update the same persisted preference.
+
+# Native TC station/launcher launchForce; physical limits remain independent.
+launch-force: 10.0

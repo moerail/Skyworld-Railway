@@ -112,7 +112,7 @@ final class TrainRailPath {
         }
         List<RailProbe> moveProbes = new ArrayList<>();
         addProbe(moveProbes, leaderWalker, 0.0);
-        if (remaining <= EPSILON) {
+        if (remaining <= 0.0) {
             lastMoveProbes = List.copyOf(moveProbes);
             lastMoveDistance = 0.0;
             return true;
@@ -121,7 +121,7 @@ final class TrainRailPath {
         double consistLength = length();
         boolean completed = true;
         double moved = 0.0;
-        while (remaining > EPSILON) {
+        while (remaining > 0.0) {
             double step = Math.min(SAMPLE_STEP, remaining);
             VanillaRailWalker next = leaderWalker.copy();
             if (!next.move(step)) {
@@ -175,7 +175,7 @@ final class TrainRailPath {
         List<RailProbe> probes = new ArrayList<>();
         addProbe(probes, probeWalker, travelled);
 
-        while (remaining > EPSILON) {
+        while (remaining > 0.0) {
             double step = Math.min(SAMPLE_STEP, remaining);
             VanillaRailWalker next = probeWalker.copy();
             if (!next.move(step)) {

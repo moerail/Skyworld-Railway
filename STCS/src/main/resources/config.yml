@@ -26,6 +26,10 @@ occupancy:
   stale-after-ms: 3000
 
 ma:
+  competition:
+    # Continuous fresh whole-train standstill before releasing a frozen ATO competition batch.
+    # 1..60 seconds. Reload by complete server restart. Real faults and body occupancy remain held.
+    stop-seconds: 5.0
   # Shadow snapshots remain non-executable. ACTIVE manual trains use the separate v6 operational grant.
   enabled: true
   # Require enough route beyond a point for the whole train before granting MA.

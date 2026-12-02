@@ -8,6 +8,7 @@ import org.bukkit.plugin.Plugin;
 /** Read-only command presentation, bundled in each plugin without a new runtime dependency. */
 public final class SuiteCommandUi {
     private SuiteCommandUi() {}
+    public static final String SOURCE_URL = "https://github.com/moerail/Skyworld-Railway/tree/suite-2026.12.02";
     private static final List<String> LANGUAGES = List.of("zh", "en", "fr", "ja", "jp", "ru");
     private static final int PAGE_SIZE = 8;
     record Entry(String root, String syntax, String zh, String en, String fr, String ja, String ru) {
@@ -58,12 +59,15 @@ public final class SuiteCommandUi {
         new Entry("stcs", "status", "查询轨道图状态", "Show RailGraph status", "Afficher l'état du graphe", "軌道図の状態を表示", "Показать состояние RailGraph"),
         new Entry("stcs", "ma fs|release", "司机申请 FS／释放 MA；demand 为 fs 别名", "Request FS/release MA; demand is an alias for fs", "Demander FS/libérer la MA ; demand est un alias de fs", "FS の要求／MA の解放。demand は fs の別名", "Запросить FS/освободить MA; demand — псевдоним fs"),
         new Entry("stcs", "ma status", "管理员只读查询 MA 和阻塞原因", "Read-only MA/blocker diagnostics for administrators", "Diagnostic MA et blocages en lecture seule (administrateur)", "管理者用 MA・阻害要因の参照専用診断", "Диагностика MA/блокировок для администратора, только чтение"),
+        new Entry("stcs", "competition [cancel <UUID>]", "管理员查看竞争组；全部停稳撤回许可后可取消，保留占用", "Inspect competition groups; cancel only after all stop/release, retaining occupancy", "Inspecter les conflits ; annuler après arrêt et retrait des MA, occupations conservées", "競合グループ確認。全停止・MA撤回後のみ取消、占有保持", "Группы конфликтов; отмена после остановки и отзыва MA, занятость сохраняется"),
+        new Entry("stcs", "automatic [train|UUID]", "只读：自动路径、正式EoA、下一道岔、锁与相关车身阻挡", "Read-only automatic path, formal EoA, next point, locks and body blockers", "Lecture seule : itinéraire, EoA, prochain aiguillage, verrous et occupations", "参照専用：自動経路・EoA・次の転轍器・ロック・占有", "Только чтение: автопуть, EoA, стрелка, замки и занятость"),
         new Entry("stcs", "ma reset-ledger <code> confirm", "管理员：空 /st list 的一分钟验证码加现场巡查后重建影子账本；需重启", "Administrator: use the one-minute empty /st list code after track inspection to reset the shadow ledger; restart required", "Administrateur : code valable une minute obtenu avec /st list vide, inspection des voies, puis réinitialisation du registre d'occupation ; redémarrage requis", "管理者：空の /st list で得た１分間有効なコードと現地確認でシャドー台帳を再作成。再起動が必要", "Администратор: после осмотра пути используйте минутный код пустого /st list для сброса теневого реестра; нужен перезапуск"),
         new Entry("stcs", "admin status", "查询 ATP 模式", "Show ATP mode", "Afficher le mode ATP", "ATP モードを確認", "Показать режим ATP"),
         new Entry("stcs", "admin ma restart", "恢复因写入故障停用的 MA 服务；保留占用，需重新申请", "Recover MA after an I/O failure; retain occupancy, demand again", "Rétablir le service MA après une erreur E/S ; occupation conservée, nouvelle demande requise", "入出力障害後の MA サービス復旧。占有維持・再要求が必要", "Восстановить MA после ошибки ввода-вывода; занятость сохраняется, нужен новый запрос"),
         new Entry("stcs", "admin isolate true|false", "切除／接通列控通道，保留只读里程", "Isolate/reconnect train control; retain read-only mileage", "Isoler/rétablir la commande ; conserver le kilométrage en lecture seule", "列控制御を開放／接続。キロ程の参照は維持", "Изолировать/подключить управление; путевая координата доступна для чтения"),
         new Entry("stcs", "admin bypass true|false", "切换监督旁路", "Toggle supervision bypass", "Activer/désactiver le contournement de supervision", "監視バイパスを切替", "Переключить обход контроля"),
         new Entry("stcs", "admin shadow true|false", "切换无防护影子测试；受状态转换限制", "Toggle unprotected shadow testing; transition guards apply", "Basculer les essais sans protection ; transitions contrôlées", "無防護シャドーテストを切替。状態遷移条件あり", "Переключить теневые испытания без защиты с проверкой переходов"),
+        new Entry("stcs", "admin active true|false", "切换强制保护；false进入RECOVERING；enforce为兼容别名", "Toggle ACTIVE protection; false enters RECOVERING; enforce is a legacy alias", "Activer la protection ACTIVE ; false passe en RECOVERING ; enforce reste un alias", "強制保護を切替。falseでRECOVERINGへ。enforceは互換別名", "Переключить защиту ACTIVE; false переводит в RECOVERING; enforce — совместимый псевдоним"),
         new Entry("stcs", "occupancy [train-name|uuid]", "查询保留占用，不代表轨道空闲", "Inspect retained occupancy; not proof of track clearance", "Consulter l'occupation conservée ; ne prouve pas la libération", "保持された在線情報を確認。非在線の証明ではありません", "Проверить сохранённую занятость; это не доказательство свободности пути"),
         new Entry("stcs", "rebuild", "重扫登记设备，保留未加载区域的既有连接", "Rescan registered equipment, retaining unloaded topology", "Rescanner les équipements en conservant la topologie non chargée", "登録設備を再走査。未読込区間の既存接続を保持", "Повторно сканировать зарегистрированное оборудование с сохранением незагруженной топологии"),
         new Entry("stcs", "export", "导出当前轨道图", "Export the current RailGraph", "Exporter le graphe actuel", "現在の軌道図を出力", "Экспортировать текущий RailGraph"),
@@ -129,6 +133,7 @@ public final class SuiteCommandUi {
                         : text(lang,"未启用","Disabled","Désactivé","無効", "Отключён")) + "]"));
             }
             send(sender, root, protectionSummary(lang));
+            send(sender, root, "Source / 源代码 (MIT / AGPL-3.0): " + SOURCE_URL);
         } else {
             for (String line : helpLines(root, lang, page)) send(sender, root, line);
         }
@@ -147,7 +152,8 @@ public final class SuiteCommandUi {
         ENTRIES.stream().filter(e -> e.root.equals(root)).skip((long)(page-1)*PAGE_SIZE).limit(PAGE_SIZE)
             .forEach(e -> lines.add((e.syntax.isEmpty() ? "" : "/" + root + " " + e.syntax + " - ") + e.description(lang)));
         lines.add("/" + root + " help [page] [zh|en|fr|ja|ru] - " + text(lang,"切页／临时选择语言；默认跟随 /st lang",
-            "Page/language override; defaults to /st lang","Page/langue temporaire ; suit /st lang par défaut","ページ／一時言語指定。既定は /st lang", "Страница/временный язык; по умолчанию следует /st lang"));
+            "Page/language override; defaults to /st lang","Page/langue temporaire ; suit /st lang par défaut","ページ／一時言語指定。既定は /st lang", "Страница/временный язык; по умолчанию следует /st lang")
+            + " | Source / 源代码 (MIT / AGPL-3.0): " + SOURCE_URL);
         return List.copyOf(lines);
     }
 
@@ -171,7 +177,7 @@ public final class SuiteCommandUi {
     }
 
     static String protectionSummary(String lang) {
-        return "STA: v1–v10; " + text(lang,
+        return "STA: v1–v11; " + text(lang,
             "默认请求 FS，启用可执行 ATP；行车仍需有效 MA。影子模式仅用于显式测试。",
             "FS requested by default; executable ATP enabled. A valid MA is required to move. Shadow mode is explicit testing only.",
             "FS demandé par défaut, ATP exécutoire actif ; une MA valide reste nécessaire. Le mode fantôme est réservé aux essais explicites.",

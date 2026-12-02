@@ -21,6 +21,7 @@ final class Train {
     record MemberEvidence(MemberSnapshot position, String state, long stateAtMillis) { }
     private final ConcurrentHashMap<UUID, MemberEvidence> memberEvidence = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Double> memberSpeeds = new ConcurrentHashMap<>();
+    volatile String motionStopReason="";
     private volatile TrainMotionFrame motionFrame = TrainMotionFrame.empty();
     private volatile TrainMotionFrame pendingMotionFrame = TrainMotionFrame.empty();
     private final ConcurrentHashMap<String, Long> signCooldowns = new ConcurrentHashMap<>();
@@ -28,6 +29,7 @@ final class Train {
     private final TrainProperties properties;
 
     volatile boolean moving;
+    volatile boolean gameplayManaged;
     volatile boolean reversed;
     volatile boolean driveControlEnabled;
     volatile boolean manualTakeover;
@@ -39,9 +41,11 @@ final class Train {
     volatile ProtectionMode protectionMode = ProtectionMode.ACTIVE;
     volatile OperatingMode operatingMode = OperatingMode.SB;
     volatile boolean integrityTrip;
+    volatile String integrityTripReason;
     final ActiveAtpState activeAtp = new ActiveAtpState();
     final DispatcherBrake dispatcherBrake = new DispatcherBrake();
     final TrainIntegrityMonitor tims = new TrainIntegrityMonitor();
+    final AutomaticRestartState automaticRestart = new AutomaticRestartState();
     volatile boolean cabAtRear;
     volatile UUID cabMember;
     volatile Reverser lastSelectedReverser=Reverser.BACKWARD;

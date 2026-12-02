@@ -66,7 +66,11 @@ final class TrainMotionController {
         long currentTick = Bukkit.getCurrentTick();
         if (plugin.automation()!=null) {
             plugin.automation().passenger(train,cart);
-            if (train.indexOf(entityId)==activeLeaderIndex(train)) plugin.automation().tick(train,now);
+            if (train.indexOf(entityId)==activeLeaderIndex(train)) {
+                if(plugin.automation() instanceof GameplayRuntime gameplay) gameplay.tickLeader(train,cart,now);
+                plugin.automation().tick(train,now);
+                if(task.isCancelled()||!cart.isValid())return;
+            }
         }
         if (train.driverEmergencyHold) DriverSafety.maintainBrake(train);
         if (train.protectionMode == ProtectionMode.RECOVERING) {
@@ -91,9 +95,10 @@ final class TrainMotionController {
         boolean integrityHold=train.tims.view(now).brakeHeld();
         if(integrityHold) {
             train.powerNotch=0;
-            if(train.tims.latched() || train.tims.view(now).state()==TrainIntegrityMonitor.State.LOST) {
+            if(train.tims.view(now).state()==TrainIntegrityMonitor.State.LOST
+                    ||train.tims.latched()&&!AutomaticRestartState.startupOnly(train)) {
                 train.moving=false;
-                if(train.operatingMode!=OperatingMode.TR&&train.operatingMode!=OperatingMode.PT)train.integrityTrip=true;
+                if(train.operatingMode!=OperatingMode.TR&&train.operatingMode!=OperatingMode.PT){train.integrityTrip=true;train.integrityTripReason=train.tims.latchedReason();}
                 train.operatingMode=OperatingMode.TR;
             }
         }
@@ -153,9 +158,8 @@ final class TrainMotionController {
                 if (target != null && now - target.updatedAtMillis <= 1000L) {
                     actuator.applyTrainTarget(train, cart, entityId, target, location, now);
                 } else {
-                    cart.setVelocity(new Vector());
-                    train.memberSpeed(entityId, 0.0);
-                    train.snapshot(entityId, new MemberSnapshot(entityId, location, new Vector(), now));
+                    MotionAdvance.hardStop(train,"RAIL_AND_TARGET_UNAVAILABLE");
+                    TrainMemberActuator.stopMember(train,cart,entityId,location,now);
                 }
                 return;
             }
@@ -259,7 +263,8 @@ final class TrainMotionController {
         }
         boolean settlingReverse = reverseBraking(train, now);
         boolean controlledStop = (!train.driveControlEnabled && !train.moving) || waiting || settlingReverse
-                || train.emergencyBrake || (atp != null && atp.emergency());
+                || train.emergencyBrake || (atp != null && atp.emergency())
+                || (plugin.gameplayOwns(train) && (integrityHold || train.dispatcherBrake.held() || train.driverEmergencyHold));
         boolean playerPushCoasting = controlledStop && train.playerPushActive && !train.dispatcherBrake.held() && !integrityHold;
         double desiredTrainSpeed = controlledStop ? 0.0
                 : (train.driveControlEnabled ? train.maxSpeed : train.targetSpeed);
@@ -357,18 +362,20 @@ final class TrainMotionController {
         }
 
         if (index == activeLeaderIndex(train) && !train.targetLayoutUpdatedRecently(now)) {
-            layoutTrainTargets(train, location, direction, speed, now, currentTick);
+            layoutTrainTargets(train, location, direction, speed, now, currentTick,chunksReady);
         }
+        // Layout may hard-stop or truncate a frame at its physical boundary.
+        // The fallback actuator must not reuse the pre-layout integration speed.
+        speed=train.currentSpeed();
 
         TrainMemberTarget target = train.memberTarget(entityId, currentTick);
         if (target == null || now - target.updatedAtMillis > 1000L) {
             if (settings.trainPhysicsHardLock()) {
-                cart.setVelocity(new Vector());
-                train.memberSpeed(entityId, 0.0);
-                train.snapshot(entityId, new MemberSnapshot(entityId, location, new Vector(), now));
+                MotionAdvance.hardStop(train,"STALE_MOTION_TARGET");
+                TrainMemberActuator.stopMember(train,cart,entityId,location,now);
                 return;
             }
-            Vector velocity = direction.lengthSquared() < 0.0001 || speed <= 0.001
+            Vector velocity = direction.lengthSquared() < 0.0001 || speed <= 0.0
                     ? new Vector()
                     : direction.clone().multiply(speed);
             cart.setVelocity(velocity);
@@ -394,7 +401,7 @@ final class TrainMotionController {
     }
 
     void layoutTrainTargets(Train train, Location leaderLocation, Vector direction, double speed,
-            long now, long currentTick) {
+            long now, long currentTick,boolean chunksReady) {
         List<UUID> members = train.members();
         if (members.isEmpty()) {
             return;
@@ -405,7 +412,7 @@ final class TrainMotionController {
         if (trackPath == null || !trackPath.isCompatible(leaderLocation, train.reversed, consistLength)) {
             trackPath = TrainRailPath.create(leaderLocation, direction, train.reversed, consistLength);
             if (trackPath == null) {
-                train.seedCurrentSpeed(0.0);
+                MotionAdvance.hardStop(train,"TRACK_PATH_UNAVAILABLE");
                 return;
             }
             train.trackPath(trackPath);
@@ -413,19 +420,17 @@ final class TrainMotionController {
 
         double elapsedTicks = train.beginMotionFrame(now);
         double plannedDistance = speed * elapsedTicks;
-        if (plugin.automation()!=null) plannedDistance=plugin.automation().movementLimit(train,plannedDistance);
-        double movedThisFrame = 0.0;
-        if (speed > 0.001 && !switchManager.prepareTrain(
-                train, trackPath, leaderLocation, plannedDistance)) {
-            train.seedCurrentSpeed(0.0);
-            speed = 0.0;
-        }
-        if (speed > 0.001) {
-            if (!trackPath.move(plannedDistance, train.reversed)) {
-                train.seedCurrentSpeed(0.0);
-                speed = 0.0;
-            }
-            movedThisFrame = trackPath.lastMoveDistance();
+        double automaticDistance=plugin.automation()==null?plannedDistance:plugin.automation().movementLimit(train,plannedDistance);
+        double scale=plugin.getConfig().getDouble("infrastructure.blocks-per-meter",1);
+        var bound=chunksReady?MotionAdvance.bound(plannedDistance,automaticDistance,train.activeAtp.remainingMeters(),scale,train.protectionMode==ProtectionMode.ACTIVE):new MotionAdvance.Bound(0,"CHUNKS_LOADING");
+        if (chunksReady && (settings.chunkLoadingEnabled() || (plugin.automation()!=null && plugin.automation().owns(train)))
+                && !chunkLoader.readyForMovement(trackPath, train.reversed, bound.distance()))
+            bound = new MotionAdvance.Bound(0,"CHUNKS_LOADING");
+        var pathForFrame=trackPath;
+        var boundForFrame=bound;
+        var frame=MotionAdvance.advance(train,trackPath,speed,elapsedTicks,bound,()->switchManager.prepareTrain(train,pathForFrame,leaderLocation,boundForFrame.distance()));
+        speed=frame.speed();double movedThisFrame=frame.moved();
+        if (movedThisFrame>0) {
             if (plugin.automation()!=null) plugin.automation().moved(train,movedThisFrame);
             infrastructureManager.observeTrainMovement(
                     train, trackPath.lastMoveProbes(), trackPath.lastMoveDistance());
@@ -434,7 +439,6 @@ final class TrainMotionController {
                     train, trackPath.probeAhead(0.0, train.reversed), 0.0);
         }
         if (train.protectionMode == ProtectionMode.ACTIVE) {
-            double scale = plugin.getConfig().getDouble("infrastructure.blocks-per-meter", 1);
             if (Double.isFinite(scale) && scale > 0) train.activeAtp.advance(movedThisFrame / scale);
         }
         Map<UUID, TrainMemberTarget> targets = new LinkedHashMap<>();

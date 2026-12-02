@@ -59,7 +59,10 @@ final class DriverControlService {
                 }
                 revokeDriver(currentDriver, null, "DISCONNECTED");
             }
-            if (isDriver(player, train)) return true;
+            if (isDriver(player, train)) {
+                if(ManualControlState.apply(train)){DriverSafety.revokeAuthority(train);train.driverEmergencyHold=false;saveAction.run();}
+                return true;
+            }
             revokeDriver(playerId, null, "SEAT_CHANGED");
             driverTargets.put(playerId, train.id());
             trainDrivers.put(train.id(), playerId);
@@ -93,6 +96,7 @@ final class DriverControlService {
                 throw new IllegalArgumentException("error.drive-board");
             }
             driverChecks.put(playerId, check);
+            ManualControlState.apply(train);
             publishDriverEvent(train, playerId, player.getName(), "DRIVER_ACQUIRED", "EXPLICIT_DRIVE");
             train.driverEmergencyHold = false;
             saveAction.run();

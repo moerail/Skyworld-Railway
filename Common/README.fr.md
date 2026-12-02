@@ -1,5 +1,31 @@
 # SkyRail Suite — Manuel détaillé français
 
+**Licensing (2026-12-02): STF/STA — MIT; STCS/SAL/SkyPCC — AGPL-3.0-only.** [Scope / 许可范围](../LICENSES.md).
+
+**[2026-12-01 · STCS 4.4.4 / STF 5.1.14]** Utilisez `/stcs admin active true|false` ; `enforce` reste un alias compatible. `false` passe en RECOVERING ; immobilisez le train avant activation du canal voulu. État enregistré `ACTIVE` inchangé.
+
+**[CORRIGÉ · STCS4.4.2 · 2026-11-29]** Le scan reste dans les chunks chargés. Les frontières non chargées et limites de scan conservent les connexions connues avec un diagnostic séparé, sans changer la révision. Les modifications sans effet sur le parcours complet préservent demande de MA, réservations et sens. Les ruptures réelles et protections restent actives. [Details / 详细规则](doc/SCOPED-GRAPH-UPDATES.en.md)
+
+**[CORRIGÉ / AJOUTÉ · 2026-11-29 · STA2.10.3 / STF5.1.10 / SAL0.9.7]** Les attentes normales freinent selon la courbe configurée en conservant la cible précédente. Un arrêt impératif synchronise la vitesse interne et les anciennes consignes ; chaque véhicule confirme sa vitesse nulle réelle. Le retour au dépôt se poursuit avec renouvellement silencieux de la MA si le parcours et les ressources le permettent ; un rebroussement exige toujours l’arrêt. Les protections MA, EoA, TIMS, TR/PT et occupation restent actives. [Details / 详细规则](doc/BRAKING-AND-HARD-STOP.en.md)
+
+**[CORRIGÉ / AJOUTÉ · 2026-11-29 · STF5.1.9 / SAL0.9.6 / PCC2.7.2]** Capturer les observations avant l’heure de contrôle évite les faux états futurs au rebroussement initial. Corps et intentions utilisent la même observation. Interpolation du dernier bord pour éviter un échantillon terminal vide. Les attentes et intentions indisponibles précisent leur cause ; arrêt réel, TIMS, TR/PT et MA restent obligatoires. [Details / 详细规则](doc/TURNBACK-OBSERVATION.en.md)
+
+**[AJOUTÉ / CORRIGÉ · 2026-11-28 · SAL0.9.5 / STF5.1.8 / STA2.10.2 / PCC2.7.1]** Le centre de garage est recalculé au redémarrage ; tout déplacement exige autocontrôle et nouvelle MA, avec autre place adaptée si nécessaire. Priorité aux trajets simples les plus courts ; rebroussement selon le dégagement complet communiqué par STA. PCC affiche intentions, étapes et rebroussements en lecture seule, masque les données périmées et les voies lorsque la couche infrastructure est désactivée. TIMS, TR/PT et occupations restent protégés. [Details / 详细规则](doc/DEPOT-RESTART-AND-INTENT.en.md)
+
+**[CORRIGÉ · SAL0.9.4 · 2026-11-28]** Le nouveau trajet validé ne reste plus bloqué par le délai du battement de vie précédent. La dernière demande attend la réponse en cours puis passe avant le renouvellement ; une seule opération en vol. Trajet inchangé : renouvellement silencieux ; refus : nouvelle tentative temporisée. STCS/STA, versions du graphe, occupations et protections restent respectés. [Details / 详细规则](doc/SAL-AUTHORITY-TRANSITION.en.md)
+
+**[CORRIGÉ / AJOUTÉ · 2026-11-28 · STF 5.1.7 / SAL 0.9.3 / STCS 4.4.1 / STA 2.10.1]** La reprise manuelle nettoie les propriétés automatiques résiduelles. Un administrateur peut reprendre un état automatique orphelin sans mission SAL, après arrêt vérifié et retrait des anciennes autorisations ; TIMS et TR/PT restent actifs. stop/resume/finish/override acceptent le nom du train et la complétion Tab par préfixe, avec UUID compatible ; idem pour les paramètres de train STCS. Les identifiants des appareils/groupes restent inchangés. /stcs automatic <nom> et le statut SAL détaillent le trajet sans le modifier. [Details / 详细规则](doc/MANUAL-CONTROL-STATE.en.md)
+
+**[CORRIGÉ · SAL 0.9.2 · 2026-11-28]** Le code affiché survit aux observations absentes, périmées ou momentanément incomplètes pendant les30s initiales ; le clic exige toujours un arrêt complet récent. Mouvement réel, sortie de position, bail ou protection modifiés annulent. La place initiale reste prioritaire. Erreurs et /sal info précisent expiration, remplacement, mouvement ou bail et temps restant, sans révéler le code. Correctif0.9.1 inclus. [Details / 详细规则](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+**[CORRIGÉ · SAL 0.9.1 · 2026-11-28]** Correction de la course entre reçus et postes manuels laissant IDLE après confirmation et /st release. Le consentement attend le reçu explicite récent du bail initial ; un reçu futur ou antérieur ne le consomme pas. Délais30s et1500ms conservés. L’absence du conducteur ne vaut pas accord ; protections réelles préservées. /sal info affiche la progression du transfert. [Details / 详细规则](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+**[AJOUT / CORRECTION · 2026-11-28 · STA 2.10.0 / STCS 4.4.0 / SAL 0.9.0 / PCC 2.7.0]** STCS détecte les cycles d’attente entre réservations automatiques. Après cinq secondes d’arrêt continu du lot, délai configurable, SAL retire les anciennes MA via STA et STCS admet un train à la fois. Les arrivants attendent le lot suivant ; véhicule entier et réservations doivent dégager. Occupation dans la zone, défauts réels et changement du graphe maintiennent l’arrêt. PCC affiche la progression. Le verrou historique du même train peut être retiré après confirmation ; aucun verrou tiers n’est forcé. [Details / 详细规则](doc/TRAFFIC-COMPETITION.en.md)
+
+**[AJOUT / CORRECTION · 2026-11-28 · STF 5.1.6 / SAL 0.8.2]** La provenance des déclenchements TIMS transitoires persiste après acquittement : reprise automatique possible malgré CONFIRMED avec TR attribuable. TR indépendants, PT et vrais défauts restent bloqués. Un poste manuel confirmé et le retrait de l’ancienne autorisation SAL permettent de retirer la tâche périmée du même train et de rétablir l’invitation au dépôt. Les autres trains restent indépendants. /sal info inspecte en lecture seule les panneaux enregistrés à huit blocs, liaisons, trains proches et motifs de refus. [Details / 详细规则](doc/SAL-RECOVERY-DIAGNOSTICS.en.md)
+
+**[AJOUT / MODIFICATION · 2026-11-27 · STA 2.9.3 / STF 5.1.5 / SAL 0.8.1]** Les trains manuels SHADOW/BYPASS peuvent demander le transfert au dépôt. Après confirmation du conducteur et `/st release` explicite, passage atomique à ACTIVE (active) puis attente SAL. Aucun effacement automatique des défauts TIMS, TR/PT, maintien du régulateur ou isolement. Au redémarrage, une preuve persistée et deux secondes de contrôles frais sont nécessaires, avec retrait des anciennes autorisations : attente au dépôt, ou nouvelle autorisation et retour au dépôt pour une mission auparavant active. Aucune ancienne MA ni inversion rejouée. Les anciens fichiers nécessitent un premier transfert manuel après inspection. [Details / 详细规则](doc/SAL-ENFORCE-AND-RESTART.en.md)
+
 **[AJOUT / CORRECTION · SAL 0.8.0 / STF 5.1.4 · 2026-11-26]** Les invitations de transfert sont réessayées et les codes expirés renouvelés. Sortie/prise en charge et retour partagent un itinéraire segmenté avec rebroussements, libération MA par STCS et inversion via STA. Le chargement des chunks conserve le cran manuel sans autoriser la traction. [Details](doc/SAL-MANEUVERS-AND-HANDOVER.en.md)
 
 **[CORRECTION · SAL 0.7.7 / STCS 4.3.6 · 2026-11-26]** Les retours simultanés conservent itinéraire et place ; STCS gère le trafic temporaire par la MA. L’alignement automatique ne retire plus la MA d’un autre train. Dégagement de la place, obstacles stationnés et contrôles de défaut conservés. [Concurrent returns](doc/SAL-RETURN-TRAFFIC.en.md)
@@ -80,11 +106,11 @@ Distribution du 2026-11-24, consolidée à partir du Manuel détaillé précéde
 
 | Fichier / composant | Version | Responsabilité |
 | --- | --- | --- |
-| SkyworldTrainAPI / STA | **2.9.2** | Contrats typés, télémétrie et services de conduite/régulation |
-| SkyTrainFolia / STF | **5.1.4** | Compositions, physique, tickets de chunks, conduite, TIMS, ATP et actionneurs |
-| STCS | **4.3.6** | Infrastructure, graphe, localisation, occupation, réservations, MA et arbitrage des itinéraires |
-| SkyATO-Lite / SAL | **0.8.0** | Plans d’exploitation, appel, arrêts, titres passagers, dépôt et transfert ; aucun accès direct aux entités |
-| SkyPCC / PCC | **2.6.4** | Cartes Web infrastructure/exploitation, listes de dépôt et opérations contrôlées |
+| SkyworldTrainAPI / STA | **2.10.4** | Contrats typés, télémétrie et services de conduite/régulation |
+| SkyTrainFolia / STF | **5.1.17** | Compositions, physique, tickets de chunks, conduite, TIMS, ATP et actionneurs |
+| STCS | **4.4.6** | Infrastructure, graphe, localisation, occupation, réservations, MA et arbitrage des itinéraires |
+| SkyATO-Lite / SAL | **0.9.9** | Plans d’exploitation, appel, arrêts, titres passagers, dépôt et transfert ; aucun accès direct aux entités |
+| SkyPCC / PCC | **2.7.3** | Cartes Web infrastructure/exploitation, listes de dépôt et opérations contrôlées |
 
 ## Sommaire
 
@@ -112,11 +138,11 @@ Distribution du 2026-11-24, consolidée à partir du Manuel détaillé précéde
 
 | Fichier / composant | Version | Responsabilité |
 | --- | --- | --- |
-| SkyworldTrainAPI / STA | **2.9.2** | Contrats typés, télémétrie et services de conduite/régulation |
-| SkyTrainFolia / STF | **5.1.4** | Compositions, physique, tickets de chunks, conduite, TIMS, ATP et actionneurs |
-| STCS | **4.3.6** | Infrastructure, graphe, localisation, occupation, réservations, MA et arbitrage des itinéraires |
-| SkyATO-Lite / SAL | **0.8.0** | Plans d’exploitation, appel, arrêts, titres passagers, dépôt et transfert ; aucun accès direct aux entités |
-| SkyPCC / PCC | **2.6.4** | Cartes Web infrastructure/exploitation, listes de dépôt et opérations contrôlées |
+| SkyworldTrainAPI / STA | **2.10.4** | Contrats typés, télémétrie et services de conduite/régulation |
+| SkyTrainFolia / STF | **5.1.17** | Compositions, physique, tickets de chunks, conduite, TIMS, ATP et actionneurs |
+| STCS | **4.4.6** | Infrastructure, graphe, localisation, occupation, réservations, MA et arbitrage des itinéraires |
+| SkyATO-Lite / SAL | **0.9.9** | Plans d’exploitation, appel, arrêts, titres passagers, dépôt et transfert ; aucun accès direct aux entités |
+| SkyPCC / PCC | **2.7.3** | Cartes Web infrastructure/exploitation, listes de dépôt et opérations contrôlées |
 
 **[AJOUT · 2026-11-21]** Livrables : parcours SAL, sorties/rentrées au dépôt, transfert manuel/automatique, RailGraph incrémental, affichage MA/ATP exécutoire et carte d’exploitation PCC. Commandes : préfixe SAL bleu `[SkyATO-Lite]`, STF gris, STCS jaune. Seuls les anciens préfixes par défaut sont migrés. La page version inclut SAL et corrige l’ancienne annonce ATP inactif.
 
@@ -135,7 +161,7 @@ Distribution du 2026-11-24, consolidée à partir du Manuel détaillé précéde
 1. Extraire tout le ZIP, sauvegarder mondes et plugins, arrêter le serveur. Copier les cinq JAR de plugins/ dans les plugins du serveur et retirer leurs anciennes versions. Ne pas y copier les documents.
 2. Démarrer pour générer les valeurs par défaut et contrôler les cinq modules ; arrêter, fusionner la configuration et redémarrer complètement. Pas de déchargement à chaud.
 3. Vérifier `/st version fr`, `/stcs status`, `/sal help`. Ouvrir http://127.0.0.1:8765/ sur la machine du serveur et forcer le rechargement du navigateur. Accès distant : proxy et authentification administrés séparément.
-4. `/st reload` recharge aussi les trains : tous doivent être arrêtés. Configuration STCS/PCC par redémarrage. Les tâches SAL sauvegardées reprennent en RECOVERY_REQUIRED ; après inspection, resume commence par un retour au dépôt.
+~~4. `/st reload` recharge aussi les trains : tous doivent être arrêtés. Configuration STCS/PCC par redémarrage. Les tâches SAL sauvegardées reprennent en RECOVERY_REQUIRED ; après inspection, resume commence par un retour au dépôt.~~ **[2026-11-27]** See the conditional RESTART_CHECK policy above.
 5. Ne pas vider de registre pour mettre à jour. SHA256 identifie les fichiers. L’archive Source et les documents/images liés sont inclus ; revenir à une sauvegarde cohérente complète.
 
 ```text
@@ -146,7 +172,7 @@ SkyATO-Lite-0.8.0.jar
 SkyPCC-2.6.4.jar
 ```
 
-[SHA256](../Latest/SHA256.json) · [LICENSE](LICENSE) · [ASSET-LICENSE](ASSET-LICENSE.md)
+[SHA256](../Latest/SHA256.json) · [Component licenses](../LICENSES.md) · [ASSET-LICENSE](ASSET-LICENSE.md)
 
 <a id="section-3"></a>
 
@@ -534,9 +560,9 @@ Un appel à B transforme A→B→C→A en B→C→A→B, puis retour au dépôt.
 /sal train home maintown
 /sal awake MainTour MainStart
 /sal status
-/sal stop <trainUUID>
-/sal resume <trainUUID>
-/sal finish <trainUUID>
+/sal stop <train-name>
+/sal resume <train-name>
+/sal finish <train-name>
 ```
 
 Après500ms par défaut, réutiliser une prise en charge de même version/départ, sinon affecter les trains SAL disponibles par appariement maximal de coût minimal. Chemin praticable, obstacles, observation complète récente, conducteur et tâches sont des contraintes impératives. Coût : secondes d’approche estimées + pénalité hors préférence (30s) + pénalité de stock facultative ; plafond120s. L’attente influence la priorité ; expiration après120s avec motif.
@@ -545,7 +571,7 @@ Un thread JVM dédié ne calcule que des instantanés immuables. Avant engagemen
 
 Les trains SAL déjà en attente ne demandent pas de nouveau consentement. Un train manuel arrêté sur depot obtient un code à six chiffres après3s, ou immédiatement avec /sal handover. Confirmer /sal handover <code>, puis saisir /st release. Une simple libération ne vaut pas consentement. /sal release puis /st drive rend la conduite manuelle après retour.
 
-Un redémarrage annule les demandes non engagées et maintient les tâches en RECOVERY_REQUIRED. Ni défaut de stockage/localisation ni absence de MA ne sont contournés. GLOBAL peut rentrer dans tout groupe adapté ; RESTRICTED reste dans les groupes autorisés. Centrage et contrôle du gabarit complet sont conservés. Estimation sans modèle complet de congestion/accélération ; pas de redistribution préventive ni de rebroussements multiples arbitraires.
+~~Un redémarrage annule les demandes non engagées et maintient les tâches en RECOVERY_REQUIRED. Ni défaut de stockage/localisation ni absence de MA ne sont contournés. GLOBAL peut rentrer dans tout groupe adapté ; RESTRICTED reste dans les groupes autorisés. Centrage et contrôle du gabarit complet sont conservés. Estimation sans modèle complet de congestion/accélération ; pas de redistribution préventive ni de rebroussements multiples arbitraires.~~ **[2026-11-27]** See the conditional RESTART_CHECK policy above.
 
 [Contrat partagé (anglais)](doc/SAL-SHARED-DISPATCH.en.md) · [Procédure de recette en chinois](../SkyATO-Lite/TEST.zh.md)
 
@@ -783,9 +809,9 @@ node SkyPCC/tests/operating-map-browser.cjs
 ./Common/package-source.ps1
 ```
 
-Licence MIT du code/des documents et autorisations distinctes des images incluses. Les thèmes ne changent aucune décision MA, action physique ou frontière de thread.
+Licences par composant : STF/STA MIT ; STCS/SAL/SkyPCC AGPL-3.0-only ; images sous autorisations distinctes. Les thèmes ne changent aucune décision MA, action physique ou frontière de thread.
 
-[LICENSE](LICENSE) · [ASSET-LICENSE](ASSET-LICENSE.md) · [TrainCarts](https://github.com/bergerhealer/TrainCarts) · [BKCommonLib](https://github.com/bergerhealer/BKCommonLib)
+[Component licenses](../LICENSES.md) · [ASSET-LICENSE](ASSET-LICENSE.md) · [TrainCarts](https://github.com/bergerhealer/TrainCarts) · [BKCommonLib](https://github.com/bergerhealer/BKCommonLib)
 
 ## Ancien manuel et instructions supprimées
 

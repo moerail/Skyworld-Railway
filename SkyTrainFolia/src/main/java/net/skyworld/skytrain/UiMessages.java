@@ -12,6 +12,14 @@ import org.bukkit.entity.Player;
 final class UiMessages {
     private final SkyTrainPlugin plugin;
     private final Map<UUID, UiLanguage> playerLanguages = new ConcurrentHashMap<>();
+    private final Map<UUID,String> sharedLanguages = new ConcurrentHashMap<>();
+    String sharedLanguage(UUID player){return player==null?"zh":sharedLanguages.getOrDefault(player,playerLanguages.getOrDefault(player,UiLanguage.ZH).code);}
+    void setLanguageCode(CommandSender sender,String code){if(sender instanceof Player p)rememberLanguage(p.getUniqueId(),code);}
+    private void rememberLanguage(UUID id,String code){
+        String value=code==null?"zh":code.toLowerCase(java.util.Locale.ROOT).replace('-','_');
+        if(!java.util.Set.of("zh","en","fr","ja","jp","ru","nl","ja_classical").contains(value))value=UiLanguage.fromCode(code).code;
+        sharedLanguages.put(id,value);playerLanguages.put(id,value.equals("nl")?UiLanguage.EN:value.equals("ja_classical")?UiLanguage.JP:UiLanguage.fromCode(value));
+    }
     private final Map<UUID, SpeedUnit> playerSpeedUnits = new ConcurrentHashMap<>();
     private final Map<String, EnumMap<UiLanguage, String>> messages = new ConcurrentHashMap<>();
 
@@ -30,6 +38,7 @@ final class UiMessages {
     void setLanguage(CommandSender sender, UiLanguage language) {
         if (sender instanceof Player player) {
             playerLanguages.put(player.getUniqueId(), language);
+            sharedLanguages.put(player.getUniqueId(),language.code);
         }
     }
 
@@ -145,13 +154,13 @@ final class UiMessages {
                 UUID playerId = UUID.fromString(key);
                 String basePath = "players." + key;
                 if (config.isConfigurationSection(basePath)) {
-                    playerLanguages.put(playerId, UiLanguage.fromCode(config.getString(basePath + ".language")));
+                    rememberLanguage(playerId,config.getString(basePath + ".language"));
                     String unit = config.getString(basePath + ".speed-unit");
                     if (unit != null && !unit.isBlank()) {
                         playerSpeedUnits.put(playerId, SpeedUnit.fromCode(unit));
                     }
                 } else {
-                    playerLanguages.put(playerId, UiLanguage.fromCode(config.getString(basePath)));
+                    rememberLanguage(playerId,config.getString(basePath));
                 }
             } catch (IllegalArgumentException ignored) {
                 // Ignore stale or hand-edited entries that are not player UUIDs.
@@ -176,7 +185,7 @@ final class UiMessages {
     YamlConfiguration preferences() {
         YamlConfiguration config = new YamlConfiguration();
         for (Map.Entry<UUID, UiLanguage> entry : playerLanguages.entrySet()) {
-            config.set("players." + entry.getKey() + ".language", entry.getValue().code);
+            config.set("players." + entry.getKey() + ".language", sharedLanguage(entry.getKey()));
         }
         for (Map.Entry<UUID, SpeedUnit> entry : playerSpeedUnits.entrySet()) {
             config.set("players." + entry.getKey() + ".speed-unit", entry.getValue().code);
@@ -185,6 +194,7 @@ final class UiMessages {
     }
 
     private void registerDefaults() {
+        add("version.gameplay","TCF 模式：STF 仅作为物理执行接口，通号驾驶交互停用。","TCF mode: STF provides physical execution only; signalling cab interactions are disabled.","Mode TCF : STF fournit uniquement l’exécution physique ; la cabine de signalisation est désactivée.","TCF モード：STF は物理実行インターフェースとして動作し、信号運転操作は無効です。","Режим TCF: STF выполняет только физические действия; сигнальная кабина отключена.");
         add("protection.atp", "ATP模式", "ATP mode", "Mode ATP", "ATPモード", "Режим ATP");
         add("protection.eoa", "EoA", "EoA", "EoA", "EoA", "EoA");
         add("protection.ma", "MA", "MA", "MA", "MA", "MA");
@@ -301,7 +311,7 @@ final class UiMessages {
         add("protection.permission", "需要管理员权限。", "Administrator permission required.", "Droits administrateur requis.", "管理者権限が必要です。", "Требуются права администратора.");
         add("protection.select", "请在基础设施加载完成后，坐进目标STF列车。", "Sit in the target STF train after infrastructure is ready.", "Montez dans le train STF une fois l'infrastructure chargée.", "設備の読込完了後、対象のSTF列車に乗車してください。", "После загрузки инфраструктуры сядьте в целевой поезд STF.");
         add("protection.stop", "请先停稳整列车，并等待所有车辆状态更新后再切换。", "Stop the complete train and wait for fresh member observations before switching.", "Immobilisez tout le train et attendez des données récentes avant de changer de mode.", "編成全体を停止し、全車両の状態更新を待ってから切り替えてください。", "Перед переключением остановите весь поезд и дождитесь свежих данных всех вагонеток.");
-        add("protection.invalid", "参数无效：isolate/bypass/shadow/enforce 后输入 true 或 false；查询使用 /stcs admin status。", "Invalid arguments: isolate/bypass/shadow/enforce require true or false; query with /stcs admin status.", "Arguments invalides : isolate/bypass/shadow/enforce exigent true ou false ; consultez /stcs admin status.", "引数が無効です。isolate/bypass/shadow/enforceにはtrueまたはfalse、状態確認には /stcs admin status を指定してください。", "Неверные аргументы: после isolate/bypass/shadow/enforce укажите true или false; состояние: /stcs admin status.");
+        add("protection.invalid", "参数无效：isolate/bypass/shadow/active 后输入 true 或 false（enforce 为兼容别名）；查询使用 /stcs admin status。", "Invalid arguments: isolate/bypass/shadow/active require true or false (enforce remains a legacy alias); query with /stcs admin status.", "Arguments invalides : isolate/bypass/shadow/active exigent true ou false (enforce reste un alias) ; consultez /stcs admin status.", "引数が無効です。isolate/bypass/shadow/activeにはtrueまたはfalse（enforceは互換別名）、状態確認には /stcs admin status を指定してください。", "Неверные аргументы: после isolate/bypass/shadow/active укажите true или false (enforce — совместимый псевдоним); состояние: /stcs admin status.");
         add("protection.tractionBlocked", "ATP恢复中：牵引请求已拒绝，继续保持制动。", "ATP recovering: traction request rejected; brakes remain held.", "ATP en reprise : traction refusée, frein maintenu.", "ATP復帰中：力行要求を拒否し、制動を保持します。", "Восстановление ATP: тяга отклонена; тормоза удерживаются.");
         add("protection.disableFirst", "不能直接切换模式。请先将任一模式设为 false，进入 RECOVERING，停稳后再启用目标模式。", "Cannot switch directly. Set any mode to false to enter RECOVERING, then stop before enabling the target mode.", "Changement direct interdit. Passez un mode à false pour entrer en RECOVERING, puis immobilisez le train avant d'activer le mode voulu.", "直接切替はできません。いずれかのモードをfalseにしてRECOVERINGへ移行し、停車後に目的のモードを有効にしてください。", "Прямое переключение невозможно. Задайте любому режиму false для RECOVERING, затем остановитесь и включите целевой режим.");
         add("protection.compatible", "需要兼容的STF 2.0，状态未更改。", "Compatible STF 2.0 required; mode unchanged.", "STF 2.0 compatible requis ; mode inchangé.", "対応するSTF 2.0が必要です。状態は変更されていません。", "Требуется совместимый STF 2.0; режим не изменён.");
@@ -440,6 +450,7 @@ final class UiMessages {
         add("error.tims-ack", "全列未停稳或完整性未连续确认；不可解除 TIMS 保持。", "Train not fully stopped or integrity not confirmed; TIMS hold retained.", "Arrêt complet ou intégrité non confirmé : maintien TIMS conservé.", "全車停止または完全性未確認。TIMS 保持を継続。", "Не весь поезд остановлен или целостность не подтверждена; удержание TIMS сохранено.");
         add("tims.ack-auto", "TIMS 保持已确认解除；请检查SAL任务状态，必要时由管理员恢复。", "TIMS hold acknowledged; check the SAL task and ask an administrator to resume if needed.", "Maintien TIMS acquitté ; vérifiez la tâche SAL et demandez une reprise si nécessaire.", "TIMS 保持を解除しました。SAL の状態を確認し、必要なら管理者が運転を再開してください。", "Удержание TIMS снято; проверьте задание SAL и при необходимости обратитесь к администратору.");
         add("tims.ack", "TIMS 保持已确认解除；仍保持制动，TR 请按 ack → release 流程恢复并重新申请 MA。", "TIMS hold acknowledged; brakes remain. Recover TR via ack then release and request new MA.", "Maintien TIMS acquitté ; freins maintenus. Reprise TR : ack, release puis nouvelle MA.", "TIMS 確認済み。制動継続。TR は ack、release、MA 再要求の順で復帰。", "TIMS подтверждён; тормоза удерживаются. Для выхода из TR выполните ack, release и новый запрос MA.");
+        add("info.motion-stop", "实体硬停：%s；速度与运动目标已同步，保护状态保留。", "Physical hard stop: %s; speed/targets synchronized, protection retained.", "Arrêt physique : %s ; vitesse/cibles synchronisées, protections conservées.", "実体停止：%s。速度・移動目標を同期し、保護状態は維持。", "Физическая остановка: %s; скорость и цели синхронизированы, защиты сохранены.");
         add("info.position-none", "位置：尚无报告。", "Position: no report yet.", "Position : aucun rapport.", "位置：報告なし。", "Положение: сообщений ещё нет.");
         add("info.position-current", "当前位置（行驶端）：%s %.2f, %.2f, %.2f | %s", "Current position (travel end): %s %.2f, %.2f, %.2f | %s", "Position actuelle (extrémité de marche) : %s %.2f, %.2f, %.2f | %s", "現在位置（進行端）：%s %.2f, %.2f, %.2f | %s", "Текущее положение (конец по направлению движения): %s %.2f, %.2f, %.2f | %s");
         add("info.position-last", "位置不确定；最后报告：%s %.2f, %.2f, %.2f | %s", "Position uncertain; last report: %s %.2f, %.2f, %.2f | %s", "Position incertaine ; dernier rapport : %s %.2f, %.2f, %.2f | %s", "位置不確定・最終報告：%s %.2f, %.2f, %.2f | %s", "Положение неопределённо; последнее сообщение: %s %.2f, %.2f, %.2f | %s");

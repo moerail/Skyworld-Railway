@@ -72,6 +72,10 @@ final class TrainDrivingControls {
     }
 
     void applyPlayerPush(Train train, Minecart cart, Player player) {
+        applyPlayerPush(train,cart,player,false);
+    }
+
+    void applyPlayerPush(Train train, Minecart cart, Player player,boolean preserveGeometry) {
         double currentSpeed = train == null ? 0.0 : Math.max(train.currentSpeed(), train.maxMemberSpeed());
         if (train == null || cart == null || player == null || !train.properties().pushable
                 || train.moving || train.driveControlEnabled
@@ -110,10 +114,9 @@ final class TrainDrivingControls {
 
         double movementBonus = Math.min(settings.playerPushMovementBonus(), TrainMemberActuator.horizontalSpeed(playerVelocity));
         train.rememberDirection(direction);
-        train.clearSnapshots();
-        train.clearMemberSpeeds();
+        if(!preserveGeometry){train.clearSnapshots();train.clearMemberSpeeds();}
         train.clearMemberTargets();
-        train.clearTrackPath();
+        if(!preserveGeometry)train.clearTrackPath();
         train.applyPlayerPush(settings.playerPushImpulse() + movementBonus, settings.playerPushMaxSpeed());
     }
 

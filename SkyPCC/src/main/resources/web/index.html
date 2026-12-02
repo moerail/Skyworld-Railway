@@ -10,6 +10,7 @@
   <header class="topbar">
     <div class="brand"><img id="brandLogo" src="/assets/night_logo.png" alt="SkyPCC" width="180" height="60"><span data-i18n="Poste de commande centralisée">Poste de commande centralisée</span></div>
     <div class="system-status">
+      <a id="sourceLink" href="https://github.com/moerail/Skyworld-Railway/tree/suite-2026.12.02" target="_blank" rel="noopener noreferrer" title="AGPL-3.0-only · Corresponding Source · 对应源代码">Source / 源代码</a>
       <select id="languageSelect" aria-label="Language / 语言 / Langue / 言語" title="Language / 语言 / Langue / 言語">
         <option value="zh">中文</option><option value="en">English</option><option value="fr">Français</option><option value="ja">日本語</option>
       </select>
@@ -28,6 +29,7 @@
         <h1 data-i18n="Network">Network</h1>
         <button id="fitButton" type="button" title="Fit the complete network in view" data-i18n-title="Fit the complete network in view" data-i18n="Fit">Fit</button>
       </div>
+      <details id="competitionPanel" open><summary data-i18n="Traffic competition">Traffic competition</summary><p id="competitionStatus" class="area-status" role="status"></p><div id="competitionGroups"></div></details>
       <fieldset id="layerControls"><legend data-i18n="Map layers">Map layers</legend>
         <label><input type="checkbox" id="layerInfrastructure" checked><span data-i18n="Infrastructure devices">Infrastructure devices</span></label><div class="infrastructure-children"><label><input type="checkbox" id="layerBalise" checked><span data-i18n="Balise">Balise</span></label><label><input type="checkbox" id="layerEnd" checked><span data-i18n="End">End</span></label><label><input type="checkbox" id="layerOrigin" checked><span data-i18n="Origin">Origin</span></label><label><input type="checkbox" id="layerSwitch" checked><span data-i18n="Switch">Switch</span></label></div>
         <label><input type="checkbox" id="layerSal" checked><span data-i18n="SAL devices">SAL devices</span></label>
@@ -203,6 +205,8 @@
   <dialog id="routeAuthDialog"><h2 data-i18n="Enter route editor">Enter route editor</h2><label for="routeToken" data-i18n="Operator token">Operator token</label><input id="routeToken" type="password" autocomplete="off"><p id="routeAuthResult" role="status"></p><button id="routeAuthConfirm" data-i18n="Authenticate">Authenticate</button><button id="routeAuthClose" data-i18n="Cancel">Cancel</button></dialog>
   <script src="/assets/i18n.js"></script>
   <script src="/assets/operating-map.js"></script>
+  <script src="/assets/competition.js"></script>
+  <script src="/assets/intention.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>

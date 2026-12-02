@@ -38,10 +38,28 @@ public final class AutomaticPointRuntimeTest {
             var events=new ArrayList<ShadowRuntime.MaAction>();runtime.eventSink=events::add;
             assert runtime.automaticRequest(ShadowRuntimeTest.train,ShadowRuntimeTest.driver,ShadowRuntimeTest.lease,1,List.of("a-b","branch"),1).equals("REQUESTED_ACTIVE");
             assert changes.get()==0:"Point is initially beyond lock horizon";
+            int eventsBefore=events.size();var before=runtime.operationalSnapshot();
+            var diagnostic=String.join("\n",runtime.automaticDiagnostics("T"));
+            assert diagnostic.contains("edgeCount=2")&&diagnostic.contains("lastEdge=branch")&&diagnostic.contains("desired=diverging"):diagnostic;
+            assert runtime.operationalSnapshot()==before&&changes.get()==0&&events.size()==eventsBefore:"Read-only diagnostics must not tick, request MA or actuate points";
+            assert runtime.automaticDiagnostics("missing").size()==1;
             x.set(80.);runtime.tick();
             assert changes.get()==1&&state.get().equals("diverging"):"Existing route must align points as train approaches, without another request";
             runtime.tick();assert changes.get()==1;
             assert events.stream().filter(e->e.action().equals("request")).count()==1;
+            // A graph refresh may retain the train's old point lock independently
+            // of its current short MA. It still needs a stopped withdrawal handshake.
+            var retainedField=ShadowRuntime.class.getDeclaredField("dispatcherRetainedPoints");retainedField.setAccessible(true);
+            @SuppressWarnings("unchecked")var retained=(Map<UUID,Set<String>>)retainedField.get(runtime);
+            var timersField=ShadowRuntime.class.getDeclaredField("nextAutomaticPoint");timersField.setAccessible(true);
+            @SuppressWarnings("unchecked")var timers=(Map<UUID,Long>)timersField.get(runtime);
+            state.set("straight");retained.put(ShadowRuntimeTest.train,Set.of(sw.id()));timers.clear();
+            var brake=new DispatcherMaControlTest.Brake();runtime.brakeSource=()->brake;runtime.tick();
+            assert brake.requests==1&&changes.get()==1:"Own retained point lock must request confirmed stop, not move immediately";
+            brake.confirm("HELD");runtime.tick();
+            assert changes.get()==2&&state.get().equals("diverging")&&!retained.containsKey(ShadowRuntimeTest.train):"Own historical lock releases only through the guarded handshake";
+            state.set("straight");retained.put(UUID.randomUUID(),Set.of(sw.id()));timers.clear();runtime.tick();
+            assert brake.requests==1&&changes.get()==2:"Automatic routing cannot withdraw a different train's retained lock";
         } finally {try(var paths=Files.walk(dir)){for(var p:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}}
         System.out.println("PASS persistent automatic route aligns approaching points with guards and no repeated MA request");
     }

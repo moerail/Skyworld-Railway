@@ -1,5 +1,37 @@
 # STA v8 ATO 编号与接口契约
 
+**[修正 · STCS4.4.2 · 2026-11-29]** 扫描仅访问已加载区块，未加载或距离上限保留旧连接并记录独立诊断；诊断变化不提升拓扑版本。图更新按完整路径依赖处理，保留无关列车的MA需求、预约与方向；实际断轨、受影响路径和保护条件仍生效。 [Details / 详细规则](SCOPED-GRAPH-UPDATES.md)
+
+**[修正／新增 · 2026-11-29 · STA2.10.3 / STF5.1.10 / SAL0.9.7]** 正常等待按配置曲线制动，保留原停车边界；硬停同步内部速度与旧运动目标，各成员回报真实零速。回库在路径有效、MA及资源允许时连续运行并静默续租；真实折返仍须停稳。MA、EoA、TIMS、TR/PT及占用保护保留。 [Details / 详细规则](BRAKING-AND-HARD-STOP.md)
+
+**[修正 · 2026-11-29]** 不改DTO、Message/Packet及1000ms车辆新鲜度门槛。读取车辆/成员样本后再取检查时间，运营投影复用同一帧；PCC响应时间取组装完成时刻。 [Details / 详细规则](TURNBACK-OBSERVATION.md)
+
+**[新增／修改 · STA2.10.2]** maneuverClearanceBlocks只读报告折返净空，默认7.5格。OperatingNetworkService.Train增加可选intention（planningOnly=true、图版本、时间、阶段与分段）。原PARKED可凭原保存位置的停稳证明恢复为库内调整任务，仍需新MA；不改变Message/Packet编号。 [Details / 详细规则](DEPOT-RESTART-AND-INTENT.md)
+
+**[修正 · SAL0.9.4]** SKY_ATO私有Packet5110路径请求与Packet5115续租的编号／语义不变；SAL在单请求在途条件下优先发送最新已验证需求，续租不能取代变更路径提交，仍由STCS判定许可。 [Details / 详细规则](SAL-AUTHORITY-TRANSITION.md)
+
+**[新增 · STA 2.10.1]** v8服务增加只读 ControlState(train, automaticConfigured, automaticSession, restartPending, owner, observedAt)。旧提供者默认返回null，未知不得推断已手动。孤立状态恢复沿用已有释放／换通道契约，无新增Message或Packet编号。 [Details / 详细规则](MANUAL-CONTROL-STATE.md)
+
+**[修正 · SAL 0.9.2]** 已显示确认申请在原有效期内可等待短暂观测恢复，但 Packet5118 最终提交与当前状态校验不变。确认码不等于许可，保留码也不表示允许在未知状态下确认。 [Details / 详细规则](SAL-HANDOVER-RECEIPT.md)
+
+**[修正 · SAL 0.9.1]** Packet5118移管提交的编号和最终校验不变；SAL修复跨快照时序，未来／旧回执不销毁已确认申请，仍以1500ms内的同司机租约显式回执提交。 [Details / 详细规则](SAL-HANDOVER-RECEIPT.md)
+
+**[新增 · 2026-11-28]** TrafficCompetitionService 为服务 v11；撤回确认使用现有 ATO envelope v8、Message6508、SKY_ATO 私有 Packet5120。只证明本组旧许可撤回，不是行车许可，不对应 UNISIG 标准编号。group/generation/train/lease 围栏与原序列号必须同时成立。 [Details / 详细规则](TRAFFIC-COMPETITION.md)
+
+**[修改 · 2026-11-28]** Packet5119 READY 是 STF 对新鲜停稳、自检及可归因暂态 TIMS Trip 的证明；SAL 不再仅凭视图 TR 否决 READY，但提交时 STF 必须原子重查。私有 Message6508/Packet5119 编号与 DTO 结构不变；独立 TR/PT 不会得到此证明。 [Details / 详细规则](SAL-RECOVERY-DIAGNOSTICS.md)
+
+## **[新增／修改 · 2026-11-27] 重启恢复契约**
+
+| Family | Message | Packet | 操作与边界 |
+| --- | --- | --- | --- |
+| SKY_ATO | 6508 | 5118 DEPOT_HANDOVER_COMMIT | 既有编号；显式司机确认与释放回执通过后才允许 SHADOW/BYPASS → ACTIVE，无 TIMS/TR/PT 清除权限 |
+| SKY_ATO | 6508 | 5119 RESTART_RESTORE | 新增私有编号；restartCandidates / restoreAfterRestart，按每次启动 ticket 和新 owner 幂等恢复 |
+
+Message 与 Packet 不混用。5119 是项目私有编号，不宣称是 SUBSET 标准映射。STA 默认实现返回空候选／UNSUPPORTED；升级 STA、STF、SAL 后启用。恢复要求旧许可已撤销且 STCS 观测新鲜，不复用旧 MA、租约或换向动作。[完整字段、失败与重启处理](SAL-ENFORCE-AND-RESTART.md)
+
+
+**[新增／修改 · 2026-11-27 · STA 2.9.3 / STF 5.1.5 / SAL 0.8.1]** SHADOW／BYPASS 手动车可在 depot 申请移管；司机确认并明确 `/st release` 后，原子切到 ACTIVE（active）并进入 SAL 待命。真实 TIMS、TR/PT、调度保持与隔离状态不会自动解除。重启后，有新版持久化证据的 SAL 列车连续两秒自检通过且旧许可已撤销，库内恢复待命；原运行任务重新申请许可，先回库再待命，不重放旧 MA／换向。旧存档首次升级需人工检查并重新移管一次。 [Details / 详细规则](SAL-ENFORCE-AND-RESTART.md)
+
 **[新增／修正 · SAL 0.8.0 / STF 5.1.4 · 2026-11-26]** depot纳管提示可补发、确认码过期刷新，停稳阈值与STF一致；出库接客和回库共用支持途中折返的分段寻路，经STCS释放旧MA、STA换向后逐段运行。hotbar等待区块加载不再清除手动牵引档，实际牵引仍被保护禁止。 [本版增量契约](SAL-MANEUVERS-AND-HANDOVER.md)
 
 **[修正 · SAL 0.7.7 / STCS 4.3.6 · 2026-11-26]** 双车回库保留已选路径和库位，临时咽喉交通由 STCS 限制/延长 MA，不再因其他运行列车经过就丢计划。自动排道岔不得撤销另一列车 MA；目的库位净空、停放车障碍及真实故障检查保留。 [新版回库规则](SAL-RETURN-TRAFFIC.md)

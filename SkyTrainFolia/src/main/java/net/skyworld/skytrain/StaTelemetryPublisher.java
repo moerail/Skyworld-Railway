@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 final class StaTelemetryPublisher implements TelemetrySink, TelemetryService, ConsistObservationService, net.skyworld.sta.api.v5.DriverDeskService, net.skyworld.sta.api.v6.DispatcherBrakeService {
     private final SkyTrainPlugin plugin;
     private final UUID session = UUID.randomUUID();
+    private final StaOperationalIntegration.Continuity operationalContinuity=new StaOperationalIntegration.Continuity();
     private final AtomicLong sequence = new AtomicLong();
     private final LatestMessageStore store;
     private final ConcurrentMap<UUID, TrainTelemetrySnapshot> previous = new ConcurrentHashMap<>();
@@ -108,8 +109,8 @@ final class StaTelemetryPublisher implements TelemetrySink, TelemetryService, Co
                 return OperationalPermission.unavailable("SOURCE_UNAVAILABLE");
             if (authority == null)
                 return OperationalPermission.unavailable("SOURCE_UNAVAILABLE", network.graphRevision(), null);
-            return StaOperationalIntegration.select(authority.operationalSnapshot(), train, lease,
-                    network.graphRevision(), now, session,
+            return operationalContinuity.select(authority.operationalSnapshot(), train, lease,
+                    network, now, session,
                     curveHistory.getOrDefault(train, List.of()), reversed, reverser);
         } catch (RuntimeException | LinkageError ex) {
             return OperationalPermission.unavailable("UNAVAILABLE");
@@ -307,7 +308,7 @@ final class StaTelemetryPublisher implements TelemetrySink, TelemetryService, Co
         plugin.getServer().getServicesManager().unregister(net.skyworld.sta.api.v5.DriverDeskService.class, this);
         plugin.getServer().getServicesManager().unregister(net.skyworld.sta.api.v6.DispatcherBrakeService.class, this);
         consists = List.of();
-        store.close(); previous.clear();
+        store.close(); previous.clear();operationalContinuity.clear();
         curveHistory.clear();
         acknowledgedOperational.clear();
         acknowledgementPending.clear();

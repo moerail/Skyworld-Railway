@@ -1,7 +1,7 @@
 # License Scope and Artwork
 
-SkyRail Suite source code and documentation are licensed under the MIT License.
-Copyright (c) 2026 Skyworld Minecraft Server contributors.
+SkyRail Suite uses component-specific licenses: MIT for STF/STA and shared helpers/documentation; AGPL-3.0-only for STCS/SAL/SkyPCC. See [the scope table](../LICENSES.md).
+Copyright (c) 2026 Skyworld Minecraft Server & SkyRail Suite Contributors & Moerail/Saionji_Rin.
 
 Project maintainer contact: [moerail](https://github.com/moerail).
 
@@ -14,7 +14,7 @@ The code license does not cover logos or character artwork, including:
 
 These images appear as `web/day_logo.png` and `web/night_logo.png` in the SkyPCC
 JAR. No new permission to reuse, modify or redistribute this artwork is granted
-by the MIT license for the code. Existing permissions from the relevant rights
+by the MIT or AGPL licenses for the code. Existing permissions from the relevant rights
 holders are unaffected. Contact the maintainer about artwork permissions;
 verify the applicable rights before publishing packages containing these images.
 

@@ -143,6 +143,13 @@ final class TrainManager implements TrainMotionController.Host {
     void save() {
         persistence.save();
     }
+    void saveAutomationState(){if(persistence!=null)persistence.save();}
+    void prepareRestartChunks(Train train){
+        if(chunkLoader==null||train.lastReportedPosition==null)return;
+        var p=train.lastReportedPosition;var world=plugin.getServer().getWorld(p.worldName);if(world==null)return;
+        int radius=Math.min(8,Math.max(settings.chunkLoadingRadius(),1+(int)Math.ceil(train.spacing*Math.max(0,train.memberCount()-1)/16)));
+        chunkLoader.update(train,new Location(world,p.x,p.y,p.z),radius);
+    }
 
     void startAutosave() {
         ScheduledTask previous = autosaveTask;
@@ -806,7 +813,7 @@ final class TrainManager implements TrainMotionController.Host {
             case "name" -> renameTrain(train, cleanValue);
             case "displayname" -> properties.displayName = cleanValue;
             case "trainnumber" -> properties.setTrainNumber(cleanValue);
-            case "destination", "dest" -> properties.destination = cleanValue;
+            case "destination", "dest" -> properties.destination = cleanValue.equals("-")?"":cleanValue;
             case "collision", "collisionmode" -> properties.collisionMode = cleanValue.toLowerCase(Locale.ROOT);
             case "playerenter", "playersenter", "enter" -> properties.playersEnter = parseBoolean(cleanValue, key);
             case "playerexit", "playersexit", "exit" -> properties.playersExit = parseBoolean(cleanValue, key);

@@ -21,6 +21,12 @@ public final class LoadedRailReviewTest {
         var point=new LoadedRailReview.Sample(centre,west,south,Map.of("common","west","straight","east","diverging","south"));
         assert LoadedRailReview.connected(Rail.Shape.EAST_WEST,point);
         assert !LoadedRailReview.connected(null,point);
+        var position=new net.skyworld.stcs.RailGraph.Position("world",16,64,0);
+        assert LoadedRailReview.confirmed(Map.of(position,false),Map.of(position,true)).isEmpty():"Settling shape is not a break";
+        assert LoadedRailReview.confirmed(Map.of(position,true),Map.of(position,false)).isEmpty():"One good sample cannot clear a fault";
+        assert LoadedRailReview.confirmed(Map.of(position,false),Map.of()).isEmpty():"Unload before confirmation supplies no fault evidence";
+        assert LoadedRailReview.confirmed(Map.of(position,false),Map.of(position,false)).equals(Map.of(position,false));
+        assert LoadedRailReview.confirmed(Map.of(position,true),Map.of(position,true)).equals(Map.of(position,true));
         System.out.println("PASS loaded rail break, geometry, slope, curve and switch topology vs selected state");
     }
 }

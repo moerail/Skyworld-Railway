@@ -12,7 +12,7 @@ final class ManualOverrideFlow {
     }
     static boolean inactive(OperationalAuthorityService.Snapshot snapshot,UUID train,long now){return snapshot!=null&&snapshot.version()==6&&snapshot.status().equals("AVAILABLE")&&now>=snapshot.emittedAtMillis()&&now-snapshot.emittedAtMillis()<=1000&&snapshot.grants().stream().noneMatch(g->g.trainId().equals(train)&&g.executable())&&snapshot.pendingSr().stream().noneMatch(p->p.trainId().equals(train));}
     static boolean step(SkyATOLitePlugin.Job j,AutomaticTrainService.View v,AutomaticTrainService service,AutomaticAuthorityService authority,long now,BooleanSupplier channelRelease){
-        if(v!=null&&j.owner.equals(v.owner()))service.intent(j.train,new AutomaticTrainService.Intent(j.owner,++j.sequence,now+1000,0,0,true,j.line,"","ADMIN_OVERRIDE"));
+        if(v!=null&&j.owner.equals(v.owner()))service.intent(j.train,AutomaticTrainService.Intent.brakeToStop(j.owner,++j.sequence,now+1000,j.line,"","ADMIN_OVERRIDE"));
         if(v==null||now<v.observedAt()||now-v.observedAt()>1000||!v.bodyKnown()||!(v.speedBlocksPerTick()<=.001)){j.reason="override等待完整新鲜观测及停稳";return false;}
         if(v.owner()!=null&&!j.owner.equals(v.owner())){j.reason="override受阻：控制权属于另一owner";return false;}
         if(!j.overrideAuthorityReleased){

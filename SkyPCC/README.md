@@ -1,4 +1,34 @@
-# SkyPCC / PCC 2.6.4
+# SkyPCC / PCC 2.7.3
+
+**License: AGPL-3.0-only ([full text](LICENSE-AGPL)).** [Scope and source / 许可范围与源码](../LICENSES.md).
+
+**[修正／新增 · 2026-11-29 · STA2.10.3 / STF5.1.10 / SAL0.9.7]** 正常等待按配置曲线制动，保留原停车边界；硬停同步内部速度与旧运动目标，各成员回报真实零速。回库在路径有效、MA及资源允许时连续运行并静默续租；真实折返仍须停稳。MA、EoA、TIMS、TR/PT及占用保护保留。 [Details / 详细规则](../Common/doc/BRAKING-AND-HARD-STOP.md)
+
+**[FIXED / ADDED · 2026-11-29 · STF5.1.9 / SAL0.9.6 / PCC2.7.2]** Capture vehicle frames before checking the clock, avoiding false future-frame holds during initial station reversal; reuse coherent body/intent observations. Interpolate the final edge endpoint to avoid empty fractional sampling. Reversal and unavailable-intent diagnostics expose specific conditions; genuine stop, TIMS, TR/PT and MA gates remain.
+
+**[修正／新增 · 2026-11-29 · STF5.1.9 / SAL0.9.6 / PCC2.7.2]** 先取车辆帧再取检查时间，修正站台原地折返误判新帧为未来；车身和运营意图复用一致观测。意图终点改用末边插值，避免小数采样为空。折返等待与PCC意图不可用显示具体原因，真实停稳、TIMS、TR/PT及MA条件保留。 [Details / 详细规则](../Common/doc/TURNBACK-OBSERVATION.md)
+
+**[ADDED / FIXED · 2026-11-28 · SAL0.9.5 / STF5.1.8 / STA2.10.2 / PCC2.7.1]** Refit depot centres after restart; adjustment requires self-checks and fresh MA, with alternate fitting slots when needed. Prefer simple shortest routes; use STA-reported whole-tail point clearance for reversals. PCC adds read-only driving intentions, directed legs and reversal markers, hides stale data, and hides engineering track lines with the infrastructure layer. TR/PT, TIMS and occupancy protection remain.
+
+**[新增／修正 · 2026-11-28 · SAL0.9.5 / STF5.1.8 / STA2.10.2 / PCC2.7.1]** 重启重新适配depot中心，需要挪车时先自检、再申请新MA；原位放不下则换合适库位。优先采用简单最短路径，途中折返按STA报告的整列道岔净空规划。PCC新增只读运行意图、分段方向和折返点，过期数据隐藏；工务开关同时隐藏彩色轨道线。保留TR/PT、TIMS和占用保护。 [Details / 详细规则](../Common/doc/DEPOT-RESTART-AND-INTENT.md)
+
+**[FIXED · SAL0.9.4 · 2026-11-28]** Changed route demand no longer starves behind the old heartbeat throttle. Queue the latest validated path during asynchronous replies, then submit it before renewing again. One operation remains in flight; unchanged paths renew silently, rejected demand remains rate-limited. STCS/STA, graph/reset fences, occupancy and protection remain authoritative.
+
+**[修正 · SAL0.9.4 · 2026-11-28]** 新计划路径不再被旧路径心跳的500ms节流持续挡住。最新已验证需求在异步回复期间排队，旧操作结束后优先提交；同车仅一个请求在途，同一路径继续静默续租，拒绝后仍限频重试。保留STCS/STA、图版本与重置围栏，不清占用或解除保护。 [Details / 详细规则](../Common/doc/SAL-AUTHORITY-TRANSITION.md)
+
+**[FIXED / ADDED · 2026-11-28 · STF 5.1.7 / SAL 0.9.3 / STCS 4.4.1 / STA 2.10.1]** Manual takeover clears stale automatic properties. Administrators can override orphan automatic state without an SAL task, after verified standstill and old-authority withdrawal; TIMS and TR/PT remain. SAL stop/resume/finish/override accept train names with prefix Tab completion and retain UUID compatibility; STCS train selectors also accept names. Device/group IDs are unchanged. Read-only /stcs automatic <train-name> and SAL path-end diagnostics help investigate short MA.
+
+**[修正／新增 · 2026-11-28 · STF 5.1.7 / SAL 0.9.3 / STCS 4.4.1 / STA 2.10.1]** 手动接管同步清理遗留自动属性；无任务但有自动残留的列车也能管理员 override，经停稳及撤回旧许可后移交，保留 TIMS、TR/PT。SAL stop/resume/finish/override 支持列车名与 Tab 前缀补全，兼容 UUID；STCS 列车参数同样支持名称，设备及竞争组 ID 不变。新增只读 /stcs automatic <列车名> 和 SAL 路径终点诊断。 [Details / 详细规则](../Common/doc/MANUAL-CONTROL-STATE.md)
+
+**[修正 · SAL 0.9.2 · 2026-11-28]** 已显示的确认码在原30秒内可跨过缺失／陈旧／车身暂未确认的观测，不再被轮询静默删除；点击仍以当前完整停稳状态复核。真实移动、离位、换租约或保护变化仍取消。相邻库位优先保持原申请；错误与 /sal info 明确显示失效原因和剩余时间，不泄露确认码。包含0.9.1释放回执竞态修复。 [Details / 详细规则](../Common/doc/SAL-HANDOVER-RECEIPT.md)
+
+**[修正 · SAL 0.9.1 · 2026-11-28]** 修复“已确认并 /st release，但仍 IDLE”的回执／司机快照竞态；已确认申请等待原租约新鲜释放回执，未来或确认前旧回执不消费确认。司机操作仍限30秒，回执仍限1500ms；不以司机消失推断同意，不解除真实保护。/sal info 新增本车移管进度。 [Details / 详细规则](../Common/doc/SAL-HANDOVER-RECEIPT.md)
+
+**[新增／修正 · 2026-11-28 · STA 2.10.0 / STCS 4.4.0 / SAL 0.9.0 / PCC 2.7.0]** STCS识别自动列车预约等待环，默认整组连续停稳5秒后，经STA撤回旧MA、固定本批并逐车准入。迟到车等待下一批，前车整列及预约出清才交棒；车身已入区、真实故障或图变化保持。PCC新增进路竞争解消进度。另修正同车历史道岔锁的停稳撤回握手，不能解除他车锁。 [Details / 详细规则](../Common/doc/TRAFFIC-COMPETITION.md)
+
+**[新增／修正 · 2026-11-28 · STF 5.1.6 / SAL 0.8.2]** 自动恢复保留暂态 TIMS 跳闸来源，修复 TIMS 已 CONFIRMED 但仍卡 TR；有证据的暂态可自愈，独立 ATP/TR、PT 与真实故障仍保持。手动驾驶权明确且旧 SAL 许可已消失时清理本车残留任务，恢复 depot 提示；不受其他列车任务影响。新增只读 /sal info，查看8格内牌子、绑定、附近车辆与纳管阻断原因。 [Details / 详细规则](../Common/doc/SAL-RECOVERY-DIAGNOSTICS.md)
+
+**[新增／修改 · 2026-11-27 · STA 2.9.3 / STF 5.1.5 / SAL 0.8.1]** SHADOW／BYPASS 手动车可在 depot 申请移管；司机确认并明确 `/st release` 后，原子切到 ACTIVE（active）并进入 SAL 待命。真实 TIMS、TR/PT、调度保持与隔离状态不会自动解除。重启后，有新版持久化证据的 SAL 列车连续两秒自检通过且旧许可已撤销，库内恢复待命；原运行任务重新申请许可，先回库再待命，不重放旧 MA／换向。旧存档首次升级需人工检查并重新移管一次。 [Details / 详细规则](../Common/doc/SAL-ENFORCE-AND-RESTART.md)
 
 **[新增／修正 · SAL 0.8.0 / STF 5.1.4 · 2026-11-26]** depot纳管提示可补发、确认码过期刷新，停稳阈值与STF一致；出库接客和回库共用支持途中折返的分段寻路，经STCS释放旧MA、STA换向后逐段运行。hotbar等待区块加载不再清除手动牵引档，实际牵引仍被保护禁止。
 
@@ -54,6 +84,8 @@ These are display settings only: they do not edit RailGraph, devices, routes, MA
 [English route editor](../Common/doc/PCC-ROUTE-EDITING.en.md) · [中文线路编辑](../Common/doc/PCC-ROUTE-EDITING.md) · [Map and depot view](../Common/doc/PCC-OPERATING-MAP.md)
 
 ## Compatible set / 配套版本
+
+**[UPDATED · 2026-11-28] STA2.10.2 / STF5.1.9 / STCS4.4.1 / SAL0.9.6 / PCC2.7.2. The older dated sets below are historical.**
 
 STA2.9.2 / STF5.1.2 / STCS4.3.6 / SAL0.8.0 / PCC2.6.4. Stop and back up before replacing plugins; preserve trains, graph, route state and occupancy ledgers. / 停服备份后更新，保留列车、图、线路与占用数据。
 

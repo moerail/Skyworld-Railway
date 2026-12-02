@@ -12,6 +12,7 @@ public final class GraphIncrementalTest {
         var c=node("c",1000,0);var d=node("d",1100,0);
         var ab=edge("ab",a,b);var ba=edge("ba",b,a);var cd=edge("cd",c,d);var dc=edge("dc",d,c);
         var old=graph(1,List.of(a,b,c,d),List.of(ab,ba,cd,dc),List.of());
+        assert GraphIncremental.stamps(old)==GraphIncremental.stamps(old):"Many train proofs share one immutable graph signature map";
         var dependency=GraphIncremental.capture(old,List.of("cd","dc"));assert dependency!=null;
         var ns=List.of(a,b,m,c,d);
         var selected=GraphIncremental.affected(old,ns,List.of(m.rail()));
@@ -40,7 +41,13 @@ public final class GraphIncrementalTest {
         assert !confirmed.contains(ab)&&confirmed.contains(cd):"Confirmed break must replace only affected port";
         assert GraphIncremental.blocking(missing,old.edges).isEmpty();
         assert !GraphIncremental.blocking(List.of(new Issue("a","south","chunk_not_loaded",0)),old.edges).isEmpty():"Never invent an unobserved connection";
-        assert !GraphIncremental.blocking(List.of(new Issue("a","east","scan_schedule_failed",0)),old.edges).isEmpty();
+        assert GraphIncremental.blocking(List.of(new Issue("a","east","scan_schedule_failed",0)),old.edges).isEmpty():"Incomplete observation must retain established topology";
+        var limit=List.of(new Issue("a","east","distance_limit",10));
+        assert GraphIncremental.merge(old,old.nodes,Set.of("a"),List.of(),limit).contains(ab):"Scan cap is not a confirmed break";
+        assert GraphIncremental.same(old,graph(20,old.nodes,old.edges,limit));
+        var unknownUnload=List.of(new Issue("a","south","chunk_not_loaded",4));
+        assert GraphIncremental.same(old,graph(21,old.nodes,old.edges,unknownUnload)):"Diagnostics alone do not change topology revision";
+        assert GraphIncremental.same(old,new RailGraph(22,64,1,old.nodes,old.edges,List.of())):"Scan budget is not topology";
         var reviewed=graph(3,old.nodes,old.edges,missing);
         assert GraphIncremental.same(old,reviewed):"Unload/observation refresh must not churn graph revision";
         var broken=graph(4,old.nodes,old.edges,List.of(new Issue("a","east","rail_broken",20)));
@@ -59,6 +66,11 @@ public final class GraphIncrementalTest {
         var changedPoint=new Node(sw.id(),sw.type(),sw.name(),sw.line(),sw.sign(),sw.rail(),Map.of("common","west","straight","north","diverging","south"),sw.allowedTransitions(),"straight",null,null);
         assert GraphIncremental.check(graph(12,List.of(a,changedPoint),pointGraph.edges,List.of()),GraphIncremental.capture(pointGraph,List.of("point"))).status().equals("CHANGED");
         assert GraphIncremental.capture(old,List.of("unknown"))==null;
+        assert RailGraphManager.topologyUpdate(old,new RailGraph(11802,256,1,old.nodes,old.edges,missing))==old:
+                "Repeated scan attempts and diagnostics cannot publish a new topology revision";
+        var published=RailGraphManager.topologyUpdate(old,new RailGraph(11802,256,1,old.nodes,old.edges,broken.unresolved));
+        assert published.revision==old.revision+1:"Published version counts actual topology changes, not scan attempts";
+        assert RailGraphManager.topologyUpdate(published,new RailGraph(11999,256,1,old.nodes,old.edges,broken.unresolved))==published;
         System.out.println("PASS local selection/merge, unloaded split, deletion, faults, no-op revisions and scoped route stamps");
     }
 }

@@ -1,5 +1,31 @@
 # SkyRail Suite — Uitgebreide Nederlandse handleiding
 
+**Licensing (2026-12-02): STF/STA — MIT; STCS/SAL/SkyPCC — AGPL-3.0-only.** [Scope / 许可范围](../LICENSES.md).
+
+**[2026-12-01 · STCS 4.4.4 / STF 5.1.14]** Gebruik `/stcs admin active true|false`; `enforce` blijft een compatibele alias. `false` schakelt naar RECOVERING; stop voordat het gewenste kanaal wordt ingeschakeld. De opgeslagen toestand `ACTIVE` blijft gelijk.
+
+**[HERSTELD · STCS4.4.2 · 2026-11-29]** Alleen geladen chunks worden gescand. Bij ongeladen grenzen of scanlimieten blijven bekende verbindingen behouden; aparte diagnosewijzigingen verhogen de revisie niet. Na controle van het volledige pad blijven MA-aanvraag, reserveringen en richting van niet-getroffen treinen behouden. Echte spoorbreuken en beveiligingen blijven gelden. [Details / 详细规则](doc/SCOPED-GRAPH-UPDATES.en.md)
+
+**[GEWIJZIGD / TOEGEVOEGD · 2026-11-29 · STA2.10.3 / STF5.1.10 / SAL0.9.7]** Normaal wachten remt volgens de ingestelde curve met behoud van het vorige doel. Een verplichte directe stop synchroniseert de interne snelheid en oude bewegingsdoelen; elk rijtuig meldt de werkelijk gemeten stilstand. Een geldige depotrit rijdt door met stille MA-verlenging zolang de middelen beschikbaar zijn; keren vereist nog steeds stilstand. MA, EoA, TIMS, TR/PT en bezetmeldingen blijven beschermd. [Details / 详细规则](doc/BRAKING-AND-HARD-STOP.en.md)
+
+**[HERSTELD / TOEGEVOEGD · 2026-11-29 · STF5.1.9 / SAL0.9.6 / PCC2.7.2]** Eerst de treinwaarneming vastleggen, daarna de controletijd, voorkomt onterechte toekomstmeldingen bij keren aan het perron. Consistente lichaams- en planwaarneming; eindpuntinterpolatie voorkomt lege decimale monsters. Wachten en onbeschikbare intenties tonen de reden; stilstand, TIMS, TR/PT en MA blijven vereist. [Details / 详细规则](doc/TURNBACK-OBSERVATION.en.md)
+
+**[TOEGEVOEGD / HERSTELD · 2026-11-28 · SAL0.9.5 / STF5.1.8 / STA2.10.2 / PCC2.7.1]** Na herstart wordt het parkeercentrum opnieuw passend berekend; verplaatsen vereist zelfcontrole en nieuwe MA, zo nodig naar een andere passende plek. Eenvoudige kortste routes krijgen voorrang; keren houdt de volledige trein buiten de STA-wisselzone. PCC toont alleen-lezen rijplannen, richtingen en keerpunten, verbergt oude gegevens en schakelt ook spoorlijnen uit met de infrastructuurlaag. TIMS, TR/PT en bezetting blijven beschermd. [Details / 详细规则](doc/DEPOT-RESTART-AND-INTENT.en.md)
+
+**[HERSTELD · SAL0.9.4 · 2026-11-28]** Een nieuw gevalideerd pad wordt niet meer blijvend geblokkeerd door de oude heartbeat-timer. De nieuwste aanvraag wacht op het lopende antwoord en gaat daarna vóór verlenging. Eén bewerking tegelijk; hetzelfde pad verlengt stil, afgewezen aanvragen blijven begrensd. STCS/STA, graafversies, bezetting en beveiliging blijven gelden. [Details / 详细规则](doc/SAL-AUTHORITY-TRANSITION.en.md)
+
+**[HERSTELD / TOEGEVOEGD · 2026-11-28 · STF 5.1.7 / SAL 0.9.3 / STCS 4.4.1 / STA 2.10.1]** Handmatige overname wist achtergebleven automatische eigenschappen. Beheerders kunnen automatische resttoestand zonder SAL-taak overnemen na bevestigde stilstand en intrekking van oude rijtoestemming; TIMS en TR/PT blijven behouden. stop/resume/finish/override accepteren treinnamen met Tab-aanvulling op voorvoegsel en blijven UUID ondersteunen. STCS ondersteunt eveneens treinnamen; apparaat- en groeps-ID’s blijven gelijk. /stcs automatic <treinnaam> en SAL-status tonen route-einden uitsluitend ter diagnose. [Details / 详细规则](doc/MANUAL-CONTROL-STATE.en.md)
+
+**[HERSTELD · SAL 0.9.2 · 2026-11-28]** Getoonde codes overleven ontbrekende, verouderde of tijdelijk onvolledige waarnemingen binnen de oorspronkelijke30s. Bevestigen vereist nog steeds verse volledige stilstandsgegevens. Werkelijke beweging, verlaten positie, lease- of beveiligingswijziging annuleert. De oorspronkelijke nabije standplaats blijft gekozen. Fouten en /sal info tonen oorzaak en resterende tijd zonder codes. Inclusief0.9.1. [Details / 详细规则](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+**[HERSTELD · SAL 0.9.1 · 2026-11-28]** Herstel van de race tussen vrijgavebewijzen en bestuurderssnapshots waardoor bevestigde overdracht IDLE bleef. Bevestiging wacht op een vers expliciet bewijs van dezelfde lease; toekomstige of oudere bewijzen verbruiken haar niet. De grenzen30s en1500ms blijven. Afwezigheid is geen toestemming; echte beveiligingen blijven. /sal info toont overdrachtsvoortgang. [Details / 详细规则](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+**[NIEUW / HERSTELD · 2026-11-28 · STA 2.10.0 / STCS 4.4.0 / SAL 0.9.0 / PCC 2.7.0]** STCS herkent cyclische wachtrijen door automatische reserveringen. Na standaard vijf seconden gezamenlijke stilstand, instelbaar, trekt SAL oude MA via STA in en laat STCS één trein tegelijk toe. Latere aankomsten wachten op de volgende groep; de hele trein en reserveringen moeten vrij zijn. Bezetting in de zone, echte defecten of grafiekwijzigingen houden alles stil. PCC toont de voortgang. Eigen historische wisselvergrendelingen gebruiken een bevestigde stop/intrekking; vreemde vergrendelingen blijven beschermd. [Details / 详细规则](doc/TRAFFIC-COMPETITION.en.md)
+
+**[NIEUW / HERSTELD · 2026-11-28 · STF 5.1.6 / SAL 0.8.2]** De oorsprong van een tijdelijke TIMS-Trip blijft na bevestiging bewaard, zodat CONFIRMED met toewijsbare TR automatisch kan herstellen. Onafhankelijke Trips, PT en echte defecten blijven geblokkeerd. Een bevestigd handmatig bedieningspunt en ingetrokken oude SAL-toestemming laten de verouderde taak van die trein vervallen en herstellen de depotoverdracht. Andere treinen blijven onafhankelijk. /sal info toont alleen-lezen geregistreerde borden binnen acht blokken, koppelingen, nabije treinen en afwijzingsredenen. [Details / 详细规则](doc/SAL-RECOVERY-DIAGNOSTICS.en.md)
+
+**[NIEUW / GEWIJZIGD · 2026-11-27 · STA 2.9.3 / STF 5.1.5 / SAL 0.8.1]** Handmatige SHADOW/BYPASS-treinen kunnen depotoverdracht aanvragen. Bevestiging door de bestuurder en expliciet `/st release` schakelen atomair naar ACTIVE (active) en SAL-stand-by. Echte TIMS-fouten, TR/PT, verkeersleidingsblokkeringen en isolatie worden nooit automatisch opgeheven. Na herstart zijn opgeslagen bewijs, twee seconden verse controles en ingetrokken oude toestemmingen vereist: geparkeerde treinen blijven stand-by; eerdere ritten vragen nieuwe toestemming en keren eerst terug naar het depot. Oude MA of keeracties worden niet herhaald. Oudere bestanden vereisen eenmaal een gecontroleerde handmatige overdracht. [Details / 详细规则](doc/SAL-ENFORCE-AND-RESTART.en.md)
+
 **[NIEUW / HERSTEL · SAL 0.8.0 / STF 5.1.4 · 2026-11-26]** Depotmeldingen worden opnieuw bezorgd en verlopen codes vernieuwd. Ophalen en terugkeer delen gesegmenteerde routes met tussentijds keren, STCS-vrijgave en STA-omkering. Chunkladen wist de handmatige vermogensstand niet; werkelijke tractie blijft geblokkeerd. [Details](doc/SAL-MANEUVERS-AND-HANDOVER.en.md)
 
 **[HERSTEL · SAL 0.7.7 / STCS 4.3.6 · 2026-11-26]** Gelijktijdige depotritten behouden rijweg en parkeerplaats; STCS regelt tijdelijk verkeer via MA. Automatische wisselbediening trekt geen MA van een andere trein in. Controle op vrije bestemmingsruimte, gestalde treinen en echte fouten blijft. [Concurrent returns](doc/SAL-RETURN-TRAFFIC.en.md)
@@ -80,11 +106,11 @@ Distributie van2026-11-24, gebaseerd op de vorige uitgebreide Manuel en de defin
 
 | Bestand / component | Versie | Taak |
 | --- | --- | --- |
-| SkyworldTrainAPI / STA | **2.9.2** | Getypeerde contracten, telemetrie en bedieningsdiensten |
-| SkyTrainFolia / STF | **5.1.4** | Samenstellingen, fysica, chunktickets, handbediening, TIMS, ATP en uitvoering |
-| STCS | **4.3.6** | Infrastructuur, grafiek, lokalisatie, bezetting, reservering, MA en rijwegarbitrage |
-| SkyATO-Lite / SAL | **0.8.0** | Exploitatieplannen, oproepen, haltes, passagierstitels, depot en overdracht; geen directe entiteitsbediening |
-| SkyPCC / PCC | **2.6.4** | Webkaarten, depotlijsten en gecontroleerde verkeersleiding |
+| SkyworldTrainAPI / STA | **2.10.4** | Getypeerde contracten, telemetrie en bedieningsdiensten |
+| SkyTrainFolia / STF | **5.1.17** | Samenstellingen, fysica, chunktickets, handbediening, TIMS, ATP en uitvoering |
+| STCS | **4.4.6** | Infrastructuur, grafiek, lokalisatie, bezetting, reservering, MA en rijwegarbitrage |
+| SkyATO-Lite / SAL | **0.9.9** | Exploitatieplannen, oproepen, haltes, passagierstitels, depot en overdracht; geen directe entiteitsbediening |
+| SkyPCC / PCC | **2.7.3** | Webkaarten, depotlijsten en gecontroleerde verkeersleiding |
 
 ## Inhoud
 
@@ -112,11 +138,11 @@ Distributie van2026-11-24, gebaseerd op de vorige uitgebreide Manuel en de defin
 
 | Bestand / component | Versie | Taak |
 | --- | --- | --- |
-| SkyworldTrainAPI / STA | **2.9.2** | Getypeerde contracten, telemetrie en bedieningsdiensten |
-| SkyTrainFolia / STF | **5.1.4** | Samenstellingen, fysica, chunktickets, handbediening, TIMS, ATP en uitvoering |
-| STCS | **4.3.6** | Infrastructuur, grafiek, lokalisatie, bezetting, reservering, MA en rijwegarbitrage |
-| SkyATO-Lite / SAL | **0.8.0** | Exploitatieplannen, oproepen, haltes, passagierstitels, depot en overdracht; geen directe entiteitsbediening |
-| SkyPCC / PCC | **2.6.4** | Webkaarten, depotlijsten en gecontroleerde verkeersleiding |
+| SkyworldTrainAPI / STA | **2.10.4** | Getypeerde contracten, telemetrie en bedieningsdiensten |
+| SkyTrainFolia / STF | **5.1.17** | Samenstellingen, fysica, chunktickets, handbediening, TIMS, ATP en uitvoering |
+| STCS | **4.4.6** | Infrastructuur, grafiek, lokalisatie, bezetting, reservering, MA en rijwegarbitrage |
+| SkyATO-Lite / SAL | **0.9.9** | Exploitatieplannen, oproepen, haltes, passagierstitels, depot en overdracht; geen directe entiteitsbediening |
+| SkyPCC / PCC | **2.7.3** | Webkaarten, depotlijsten en gecontroleerde verkeersleiding |
 
 **[NIEUW · 2026-11-21]** Opgeleverd: SAL-ritten en depotbewegingen, handmatig/automatisch overdragen, incrementele RailGraph, uitvoerbare MA/ATP-weergave en afzonderlijke PCC-exploitatiekaart. SAL heeft blauw `[SkyATO-Lite]`, STF grijs en STCS geel. Oude standaardprefixen migreren; eigen prefixen blijven. De versiepagina toont SAL en de juiste ATP-status.
 
@@ -135,7 +161,7 @@ Distributie van2026-11-24, gebaseerd op de vorige uitgebreide Manuel en de defin
 1. Pak alles uit, maak back-ups van wereld/plugins en stop de server. Kopieer vijf JARs uit plugins/ naar serverplugins en verwijder oude versies. Documenten zijn geen plugins.
 2. Start voor standaardbestanden, controleer vijf modules, stop en voeg configuratie samen, daarna volledig herstarten. Geen hete verwijdering.
 3. Controleer `/st version en`, `/stcs status`, `/sal help`; open lokaal http://127.0.0.1:8765/ en ververs grondig. Externe toegang vereist eigen proxy/authenticatie.
-4. `/st reload` herlaadt ook treingegevens: eerst alle treinen stoppen. STCS/PCC via herstart. SAL-taken starten als RECOVERY_REQUIRED; na controle brengt resume eerst terug naar depot.
+~~4. `/st reload` herlaadt ook treingegevens: eerst alle treinen stoppen. STCS/PCC via herstart. SAL-taken starten als RECOVERY_REQUIRED; na controle brengt resume eerst terug naar depot.~~ **[2026-11-27]** See the conditional RESTART_CHECK policy above.
 5. Wis nooit registers voor een update. SHA256 controleert bestanden. Broncode onder Source en alle gelinkte documenten/afbeeldingen zijn bijgevoegd.
 
 ```text
@@ -146,7 +172,7 @@ SkyATO-Lite-0.8.0.jar
 SkyPCC-2.6.4.jar
 ```
 
-[SHA256](../Latest/SHA256.json) · [LICENSE](LICENSE) · [ASSET-LICENSE](ASSET-LICENSE.md)
+[SHA256](../Latest/SHA256.json) · [Component licenses](../LICENSES.md) · [ASSET-LICENSE](ASSET-LICENSE.md)
 
 <a id="section-3"></a>
 
@@ -534,9 +560,9 @@ Oproepen bij B verandert A→B→C→A in B→C→A→B, gevolgd door depotterug
 /sal train home maintown
 /sal awake MainTour MainStart
 /sal status
-/sal stop <trainUUID>
-/sal resume <trainUUID>
-/sal finish <trainUUID>
+/sal stop <train-name>
+/sal resume <train-name>
+/sal finish <train-name>
 ```
 
 Na standaard500ms wordt eerst een passende ophaaltaak met dezelfde versie/vertrekvisit hergebruikt; anders volgt maximale koppeling tegen minimale kosten. Bereikbaar spoor, obstakels, verse volledige waarneming, bestuurder en taken zijn harde eisen. Kosten: geschatte ophaalseconden + toeslag buiten voorkeur (30s) + optionele voorraadtoeslag; limiet120s. Wachttijd weegt mee; na120s verloopt de aanvraag met reden.
@@ -545,7 +571,7 @@ Een aparte JVM-thread rekent alleen met onveranderlijke momentopnamen. SAL contr
 
 Bestaande SAL-wachttreinen hoeven niet opnieuw te worden overgedragen. Een handmatige trein die depot raakt en3s stilstaat krijgt een zescijferige code; /sal handover vraagt die direct aan. Bevestig met /sal handover <code>, daarna voert de bestuurder /st release uit. Alleen vrijgeven is geen toestemming. Na terugkeer: /sal release, daarna /st drive.
 
-Herstart annuleert niet-vastgelegde aanvragen; bestaande taken blijven RECOVERY_REQUIRED. Opslag-, lokalisatie- of MA-fouten zijn geen afweegbare kosten. GLOBAL mag naar iedere geschikte groep terugkeren, RESTRICTED alleen naar toegestane groepen. Middenuitlijning en volledige ruimtecontrole blijven. ETA modelleert niet alle congestie/versnelling; geen preventieve herverdeling of willekeurige meervoudige keerbewegingen.
+~~Herstart annuleert niet-vastgelegde aanvragen; bestaande taken blijven RECOVERY_REQUIRED. Opslag-, lokalisatie- of MA-fouten zijn geen afweegbare kosten. GLOBAL mag naar iedere geschikte groep terugkeren, RESTRICTED alleen naar toegestane groepen. Middenuitlijning en volledige ruimtecontrole blijven. ETA modelleert niet alle congestie/versnelling; geen preventieve herverdeling of willekeurige meervoudige keerbewegingen.~~ **[2026-11-27]** See the conditional RESTART_CHECK policy above.
 
 [Dispatchcontract (Engels)](doc/SAL-SHARED-DISPATCH.en.md) · [Chinese productietesthandleiding](../SkyATO-Lite/TEST.zh.md)
 
@@ -787,7 +813,7 @@ node SkyPCC/tests/operating-map-browser.cjs
 
 MIT-code/documenten en afzonderlijke beeldrechten bijgevoegd. Presentatie verandert geen rijweg-, MA- of fysieke uitvoeringsgrenzen.
 
-[LICENSE](LICENSE) · [ASSET-LICENSE](ASSET-LICENSE.md) · [TrainCarts](https://github.com/bergerhealer/TrainCarts) · [BKCommonLib](https://github.com/bergerhealer/BKCommonLib)
+[Component licenses](../LICENSES.md) · [ASSET-LICENSE](ASSET-LICENSE.md) · [TrainCarts](https://github.com/bergerhealer/TrainCarts) · [BKCommonLib](https://github.com/bergerhealer/BKCommonLib)
 
 ## Vorige handleiding en verwijderde instructies
 

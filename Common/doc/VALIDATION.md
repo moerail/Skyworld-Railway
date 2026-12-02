@@ -1,5 +1,7 @@
 # Migration Validation: 2026-09-14
 
+**[新增 · 2026-11-29]** 曲线制动与硬停同步的本轮结果见[根验证记录](../../VALIDATION.md)，旧版测试记录保留。
+
 ## 2026-09-23 STA v5 Breaking Release
 
 - Rebuilt STF 3.0.0, STCS 3.0.0, STA 1.0.0 and SkyPCC 1.0.0: 63 Java test entry points passed.

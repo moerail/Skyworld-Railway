@@ -26,7 +26,7 @@ final class DriverSafety {
     }
     static void revokeAuthority(Train train) {
         brake(train);
-        train.operatingMode = OperatingMode.SB;
+        if(train.operatingMode!=OperatingMode.TR&&train.operatingMode!=OperatingMode.PT)train.operatingMode = OperatingMode.SB;
         train.activeAtp.clear();
         train.activeAtpLimitMps = null;
         train.activeAtpBrakeLevel = 0;

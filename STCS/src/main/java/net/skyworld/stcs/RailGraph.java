@@ -26,6 +26,16 @@ final class RailGraph {
     private transient final Map<String, List<EdgePosition>> trackIndex;
     private transient final Map<String, Node> nodeIndex;
     private transient final Map<String, Edge> edgeIndex;
+    private transient volatile Map<String,String> dependencyStamps;
+
+    Map<String,String> dependencyStamps() {
+        var result=dependencyStamps;
+        if(result==null)synchronized(this) {
+            result=dependencyStamps;
+            if(result==null)dependencyStamps=result=GraphIncremental.calculateStamps(this);
+        }
+        return result;
+    }
 
     RailGraph(long revision, double maxScanDistanceMeters, double blocksPerMeter,
             List<Node> nodes, List<Edge> edges, List<Issue> unresolved) {

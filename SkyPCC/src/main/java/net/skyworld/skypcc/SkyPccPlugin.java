@@ -43,6 +43,7 @@ public final class SkyPccPlugin extends JavaPlugin {
     private volatile byte[] operationalEvents = bytes("{\"status\":\"UNAVAILABLE\",\"events\":[]}");
     private volatile byte[] stationAreas = bytes("{\"status\":\"UNAVAILABLE\",\"areas\":[]}");
     private volatile byte[] operatingNetwork = bytes("{\"status\":\"UNAVAILABLE\",\"routes\":[],\"depots\":[],\"trains\":[]}");
+    private volatile byte[] trafficCompetition = bytes("{\"status\":\"UNAVAILABLE\",\"groups\":[]}");
     private RailwayEventService.History eventHistory;
     private volatile boolean running;
     private final Semaphore streamSlots = new Semaphore(8);
@@ -77,7 +78,7 @@ public final class SkyPccPlugin extends JavaPlugin {
             getLogger().warning("PCC control disabled: configure a private token of at least 32 characters.");
         if (!Set.of("auto","sse","poll").contains(mode)) mode = "auto";
         try {
-            for (String path : List.of("index.html", "app.js", "operating-map.js", "i18n.js", "styles.css", "day_logo.png", "night_logo.png")) {
+            for (String path : List.of("index.html", "app.js", "competition.js", "intention.js", "operating-map.js", "i18n.js", "styles.css", "day_logo.png", "night_logo.png")) {
                 try (InputStream in = getResource("web/" + path)) {
                     if (in == null) throw new IOException("Missing asset " + path);
                     assets.put(path, in.readAllBytes());
@@ -207,13 +208,21 @@ public final class SkyPccPlugin extends JavaPlugin {
             if(view!=null&&view.status().equals("AVAILABLE")&&view.graphRevision()==revision&&operatingNow>=view.emittedAtMillis()&&operatingNow-view.emittedAtMillis()<=3500)operatingView=view;
         }catch(RuntimeException|LinkageError ex){ /* Optional read-only SAL provider. */ }
         operatingNetwork=bytes(JSON.toJson(operatingView));
+        Object competitionView=Map.of("status","UNAVAILABLE","groups",List.of());
+        try{
+            var trafficSource=svc.load(net.skyworld.sta.api.v11.TrafficCompetitionService.class);
+            var traffic=trafficSource==null?null:trafficSource.competitionSnapshot();long trafficNow=System.currentTimeMillis();
+            if(traffic!=null&&trafficNow>=traffic.observedAt()&&trafficNow-traffic.observedAt()<=1500)competitionView=traffic;
+        }catch(RuntimeException|LinkageError ex){ /* Optional read-only STCS competition provider. */ }
+        trafficCompetition=bytes(JSON.toJson(competitionView));
         editingSource=svc.load(RouteEditingService.class);
         try{var catalog=editingSource==null?null:editingSource.catalog();routeCatalog=bytes(JSON.toJson(catalog));}
         catch(RuntimeException|LinkageError ex){routeCatalog=bytes("{\"status\":\"UNAVAILABLE\",\"lines\":[],\"devices\":[],\"depots\":[]}");}
-        var live=JSON.toJsonTree(Map.of("schemaVersion", 5, "serverTimeMillis", now, "graphRevision", revision,
+        var live=JSON.toJsonTree(Map.of("schemaVersion", 5, "serverTimeMillis", System.currentTimeMillis(), "graphRevision", revision,
                 "serviceStatus", status, "trains", trains, "operationalEvents", eventReport,
                 "shadowMa", ma, "operationalMa", activeMa, "stationAreas", areaReport,
                 "switchStates", switchStates)).getAsJsonObject();
+        live.add("trafficCompetition",JSON.toJsonTree(competitionView));
         live.add("operatingNetwork",JSON.toJsonTree(operatingView));snapshot=bytes(JSON.toJson(live));
         synchronized (update) { generation++; update.notifyAll(); }
     }
@@ -234,12 +243,15 @@ public final class SkyPccPlugin extends JavaPlugin {
             case "/api/v7/station-areas" -> reply(x, 200, "application/json", stationAreas);
             case "/api/v8/operating-network" -> reply(x, 200, "application/json", operatingNetwork);
             case "/api/v10/routes" -> reply(x,200,"application/json",routeCatalog);
+            case "/api/v11/traffic-competition" -> reply(x,200,"application/json",trafficCompetition);
             case "/api/v5/config" -> reply(x, 200, "application/json", bytes(JSON.toJson(Map.of("updateMode", mode,
                     "pollIntervalMillis", interval, "controlEnabled", controlEnabled, "requireHttpsForControl", requireHttpsForControl))));
             case "/api/v5/events" -> stream(x);
             case "/", "/index.html" -> reply(x, 200, "text/html", assets.get("index.html"));
             case "/assets/app.js" -> reply(x, 200, "text/javascript", assets.get("app.js"));
             case "/assets/operating-map.js" -> reply(x, 200, "text/javascript", assets.get("operating-map.js"));
+            case "/assets/competition.js" -> reply(x, 200, "text/javascript", assets.get("competition.js"));
+            case "/assets/intention.js" -> reply(x, 200, "text/javascript", assets.get("intention.js"));
             case "/assets/i18n.js" -> reply(x, 200, "text/javascript", assets.get("i18n.js"));
             case "/assets/styles.css" -> reply(x, 200, "text/css", assets.get("styles.css"));
             case "/assets/day_logo.png" -> reply(x, 200, "image/png", assets.get("day_logo.png"));

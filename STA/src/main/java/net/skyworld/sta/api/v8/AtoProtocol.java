@@ -51,7 +51,9 @@ public final class AtoProtocol {
         ROUTE_HEARTBEAT(Family.SKY_ATO,5115,true),
         DEPOT_CAPTURE(Family.SKY_ATO,5116,true),
         DEPOT_MANUAL_RELEASE(Family.SKY_ATO,5117,true),
-        DEPOT_HANDOVER_COMMIT(Family.SKY_ATO,5118,true);
+        DEPOT_HANDOVER_COMMIT(Family.SKY_ATO,5118,true),
+        RESTART_RESTORE(Family.SKY_ATO,5119,true),
+        COMPETITION_RELEASE_ACK(Family.SKY_ATO,5120,true);
 
         private final Family family;
         private final int id;

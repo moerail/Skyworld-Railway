@@ -76,7 +76,7 @@ final class TrainMemberActuator {
         }
 
         double distance = currentLocation.distance(target.location);
-        if (distance > settings.trainPhysicsTeleportDistance() || target.speed <= 0.001) {
+        if (distance > settings.trainPhysicsTeleportDistance() || target.speed <= 0.0) {
             try {
                 cart.teleport(target.location);
             } catch (RuntimeException ex) {
@@ -101,17 +101,19 @@ final class TrainMemberActuator {
         train.memberSpeed(entityId, horizontalSpeed(velocity));
         train.snapshot(entityId, new MemberSnapshot(entityId, currentLocation, velocity, now));
     }
+    static void stopMember(Train train,Minecart cart,UUID entityId,Location actual,long now){
+        cart.setVelocity(new Vector());train.memberSpeed(entityId,0);
+        train.snapshot(entityId,new MemberSnapshot(entityId,actual,new Vector(),now));
+    }
 
     void applyPassengerTarget(Train train, Minecart cart, UUID entityId, TrainMemberTarget target,
             Location currentLocation, Vector trackVelocity, long now) {
         // Zero commanded speed is a hold, not permission to drive backwards toward an unreachable
         // arc target. This also prevents recovery teleports after EB has already stopped the train.
-        if (target.speed <= 0.001) {
+        if (target.speed <= 0.0) {
             passengerRecoveries.remove(entityId);
             cart.setMaxSpeed(0.0);
-            cart.setVelocity(new Vector());
-            train.memberSpeed(entityId, 0.0);
-            train.snapshot(entityId, new MemberSnapshot(entityId, currentLocation, new Vector(), now));
+            stopMember(train,cart,entityId,currentLocation,now);
             return;
         }
         double distance = currentLocation.distance(target.location);

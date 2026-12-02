@@ -54,8 +54,17 @@ public interface AutomaticTrainService {
             this(owner,sequence,expiresAt,remainingBlocks,cruiseBlocksPerTick,stopAtTarget,line,next,phase,
                 AtoProtocol.Packet.DRIVE_INTENT.header());
         }
+        /** P0/B7 braking demand, not a new zero-distance target. The actuator must retain
+         * the preceding accepted target boundary; this never creates or extends an MA. */
+        public boolean brakeOnly(){return !stopAtTarget&&cruiseBlocksPerTick==0;}
+        public static Intent brakeToStop(UUID owner,long sequence,long expiresAt,String line,String next,String phase){
+            return new Intent(owner,sequence,expiresAt,0,0,false,line,next,phase);
+        }
     }
     Collection<View> trains();
+    /** Conservative block clearance for a whole consist reversing beyond a point.
+     * Includes the actuator's local inspection envelope and configured lock/release distances. */
+    default double maneuverClearanceBlocks(){return 7.5;}
     UUID trainForMember(UUID member);
     String claim(UUID train, UUID owner);
     boolean intent(UUID train, Intent intent);
@@ -104,10 +113,30 @@ public interface AutomaticTrainService {
     default String releaseStandby(AtoProtocol.Header header,UUID train,UUID requester) {
         header.require(AtoProtocol.Packet.DEPOT_MANUAL_RELEASE);return releaseStandby(train,requester);
     }
-    /** Commit one unconsumed explicit release receipt, rechecking stop and berth under the ownership fence. */
+    /** Commit an explicit release receipt. ACTIVE/SHADOW/BYPASS may become ACTIVE
+     * atomically with parking; TIMS, TR/PT, ISOLATED and RECOVERING are never cleared. */
     default String acceptDepotHandover(UUID train,UUID owner,ParkingTarget target,ManualRelease receipt){return "UNSUPPORTED";}
     default String acceptDepotHandover(AtoProtocol.Header header,UUID train,UUID owner,ParkingTarget target,ManualRelease receipt) {
         header.require(AtoProtocol.Packet.DEPOT_HANDOVER_COMMIT);return acceptDepotHandover(train,owner,target,receipt);
+    }
+
+    // Per-boot one-shot evidence; not an MA or permission to move.
+    /** READY attests fresh stopped completeness and safe restart provenance. An owned transient
+     * TIMS Trip may still show TR until restoreAfterRestart atomically acknowledges and releases it.
+     * It never attests permission to clear independent ATP/dispatcher Trips or PT. */
+    record RestartView(UUID train,UUID ticket,boolean parked,ParkingTarget target,String status,String reason,UUID restoredOwner,long observedAt) {}
+    default Collection<RestartView> restartCandidates(){return List.of();}
+    /** Runtime control provenance, separate from the displayed ATP mode and optional SAL job. */
+    record ControlState(UUID train,boolean automaticConfigured,boolean automaticSession,boolean restartPending,UUID owner,long observedAt) {}
+    default ControlState controlState(UUID train){return null;}
+    /** Revalidate provenance, complete stopped consist and independent holds.
+     * Only a proven startup hold or attributable transient TIMS Trip may recover; no old MA survives.
+     * A previously parked consist may restore as non-parked for depot adjustment only when
+     * the unchanged saved target is supplied and its actual stopped location is reverified.
+     * This grants control only, never movement permission. */
+    default String restoreAfterRestart(UUID train,UUID ticket,UUID owner,ParkingTarget target,boolean parked){return "UNSUPPORTED";}
+    default String restoreAfterRestart(AtoProtocol.Header header,UUID train,UUID ticket,UUID owner,ParkingTarget target,boolean parked){
+        header.require(AtoProtocol.Packet.RESTART_RESTORE);return restoreAfterRestart(train,ticket,owner,target,parked);
     }
 
     // Additive typed entry points. Legacy in-process implementations keep their physical ownership checks.

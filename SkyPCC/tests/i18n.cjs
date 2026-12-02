@@ -17,9 +17,11 @@ for (const [key, row] of Object.entries(i.catalog)) {
     assert.deepEqual(placeholders(row[lang]),placeholders(row.en),`${key}: ${lang} placeholders`);
   }
 }
-const app = ['app.js','operating-map.js'].map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n');
+const app = ['app.js','operating-map.js','competition.js','intention.js'].map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n');
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
-for (const m of app.matchAll(/\bt\('([^']+)'/g)) assert(i.catalog[m[1]],`Missing dynamic key ${m[1]}`);
+for (const m of app.matchAll(/\bt\('([^']+)'/g)) if(!['Competition ','Competition action '].includes(m[1])) assert(i.catalog[m[1]],`Missing dynamic key ${m[1]}`);
+for(const key of ["Confirming batch standstill","Withdrawing old permissions","Sequential admission","Held for inspection","Batch resolved","Confirming stop","Waiting for MA withdrawal","Waiting in this batch","Admitted; MA still required","Batch restriction lifted","Stop and await verification"])assert(i.catalog[key]);
+
 for (const m of html.matchAll(/data-i18n(?:-title|-aria)?="([^"]+)"/g)) assert(i.catalog[m[1]],`Missing HTML key ${m[1]}`);
 for (const lang of i.languages) {
   i.set(lang);

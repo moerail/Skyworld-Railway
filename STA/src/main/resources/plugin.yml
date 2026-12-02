@@ -1,5 +1,5 @@
 name: SkyworldTrainAPI
-version: 2.9.2
+version: 2.10.4
 main: net.skyworld.sta.StaPlugin
 api-version: '1.13'
 folia-supported: true

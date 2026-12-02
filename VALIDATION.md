@@ -1,4 +1,189 @@
-# SkyRail Suite 2026.11.26 — validation / 验证记录
+# SkyRail Suite — validation / 验证记录
+
+## 2026-12-02 — consolidated GitHub release and component licensing
+
+Published component set: STA 2.10.4 / STF 5.1.17 / STCS 4.4.6 / SAL 0.9.9 / PCC 2.7.3. STF/STA use MIT; STCS/SAL/PCC use AGPL-3.0-only. Root LICENSE and LICENSES.md specify distinct scopes, retained MIT shared helpers/compatibility previews, artwork exclusions and the continued validity of earlier MIT grants. Module LICENSE-AGPL files are byte-identical copies of the GNU official version 3 text. Project and original third-party notices are retained.
+
+The complete build passed **165 Java test entry points on each of 26.2 and 26.3** (`Common/logs/component-licenses-release-20261202.log`). Final SAL help-source disclosure then passed its **32 test entry points on each server version** (`Common/logs/component-licenses-sal-final-20261202.log`). The final SAL JAR was promoted only after that pass, and the complete five-file hash manifest was refreshed. Existing JDK dependency-ZIP closing diagnostics remain; compiler invocations returned success and all tests ran.
+
+Every final JAR was inspected for its exact module license, MIT shared-helper notice, component source/copyright notice where applicable, original STF TrainCarts notice, and PCC's matching release source link. PCC static edge-line tests, 519 four-language keys and its Edge browser suite passed desktop/mobile, language/theme switches, persistence and pending control. Documentation and extracted-package links and hashes are validated during packaging. No server installation or railway data is included or modified.
+
+## 2026-12-02 — STCS 4.4.5: quiet unloaded scan boundaries
+
+Final complete build passed **165 Java test entry points on 26.2 and 165 on 26.3**. Latest contains STA 2.10.3 / STF 5.1.16 / STCS 4.4.5 / SAL 0.9.8 / PCC 2.7.2; all five SHA256 values match. Previously recorded JDK dependency-ZIP closing diagnostics remain; compiler invocations returned success and every test executed. No server files were modified.
+
+RailGraph scan publication partitions newly reported console problems by the exact reason `chunk_not_loaded`. These expected scan boundaries are retained at FINE level; other problems remain WARNING, including mixed scans. `graph.log-successful-reviews` still controls optional INFO summaries. Filtering occurs only after graph publication and the PCC notification: diagnostics, incomplete-path merging, unknown-port blocking, topology revisions and MA decisions are unchanged. Existing graph incremental and routing regressions cover preservation of established connections and continued blocking of unknown ports. Build log: `Common/logs/quiet-unloaded-paths-20261202.log`. No production deployment.
+
+## 2026-12-02 — STF 5.1.16: first-notch physical launch
+
+Final complete build passed **165 Java test entry points on 26.2 and 165 on 26.3**. Latest contains STA 2.10.3 / STF 5.1.16 / STCS 4.4.4 / SAL 0.9.8 / PCC 2.7.2, with all five SHA256 values verified. The previously recorded JDK dependency-ZIP closing diagnostics remain in the log; compiler invocations returned success and every test executed. No server files were modified.
+
+`FirstNotchLaunchTest` fails against the old physical frame path with `crh380b P1 acceleration was erased at 40 ms` (`Common/logs/p1-launch-before-build-20261202.log`). The force model produces a valid positive speed below 0.001 blocks/tick, but `MotionAdvance` formerly reseeded it to zero every frame. Existing force-only profile tests did not include that physical frame reset.
+
+Positive integrated speeds now pass through the frame, rail stepping, and member actuation. Rail walking no longer silently discards a positive movement smaller than its geometric tolerance. Geometry tolerances and standstill gates remain unchanged; passive settling is still decided by dynamics, and no artificial launch force/minimum speed is introduced. The new regression checks every bundled vehicle profile with force and acceleration integration, four-member physical paths, forward/reverse, 40/50/100 ms intervals, a very weak custom notch, and a real stall where resistance exceeds P1. Hard movement fences remain effective. Final build log: `Common/logs/p1-launch-release-20261202.log`. No production replay or deployment.
+
+## 2026-12-02 — STF 5.1.15: chunk prefetch and manual P/N continuity
+
+Final source build completed: **164 Java test entry points on 26.2 and 164 on 26.3**. Latest contains STA 2.10.3 / STF 5.1.15 / STCS 4.4.4 / SAL 0.9.8 / PCC 2.7.2. All five published SHA256 values match. No server files were modified.
+
+The original loader reproducibly fails `ChunkBoundaryMotionTest` when a train crosses a chunk boundary onto already ticketed track while the new outer prefetch strip is still pending. Its `loaded.containsAll(desired)` treats background loading as a physical hold; `MotionAdvance` then zeros the speed without changing the selected handle or FS mode. This explains a P train stopping and accelerating again, and an N train remaining stopped. This is an offline reproduction of a matching failure path, not a captured production incident.
+
+Build environment note: JDK 25.0.4 prints `AccessDeniedException` while closing several dependency ZIP files. Compiler invocations return success and tests execute; these diagnostics are retained in the logs and are not represented as a clean compiler run.
+
+The loader now separates desired prefetch from required current member/target chunks. Route lookahead is prefetched for the maximum four-tick frame; the final movement check requires only the actual bounded frame, avoiding a second unnecessary wait for distant route prefetch. The physical walker still refuses unreadable track, and actual required chunks still need region-owned ticket confirmation. MA/EoA, points, TR/PT, TIMS and driver handles are unchanged.
+
+`ChunkBoundaryMotionTest` drives the real loader with delayed future completions and delayed region callbacks. It checks P/N speed and FS continuity, distant versus actual frame requirements, missing member and pending actuator-target chunks, automatic P recovery after a genuine physical wait without a new handle input, and eventual ticket cleanup. The initial failing log is `Common/logs/chunk-boundary-before-20261201.log`; final release verification is recorded in `Common/logs/chunk-boundary-final-20261202.log`. No live server deployment or production replay was performed.
+
+## 2026-12-01 — canonical active command and enforce compatibility
+
+Final complete offline build passed **163 Java test entry points on 26.2 and 163 on 26.3**. Log: `Common/logs/active-command-20261201.log`. Latest contains STA 2.10.3 / STF 5.1.14 / STCS 4.4.4 / SAL 0.9.8 / PCC 2.7.2, rebuilt with the shared help entry. No server startup or deployment.
+
+ProtectionCommandTest verifies canonical `active`, case-insensitive legacy `enforce` normalisation for both boolean values, canonical-only action completion, boolean completion for an explicitly typed alias, and malformed argument rejection. ProtectionModeTest exercises both spellings across every existing channel and stopped/moving condition; disable-first and fresh-standstill gates remain unchanged, and persisted `ACTIVE` restores unchanged. SuiteCommandUiTest checks the canonical command and alias explanation in all five help languages; localised invalid-argument guidance also names both spellings. Current manuals use `active`; historical release/baseline documents, SVGs and the isolated TC sources were not changed.
+
+Documentation validation passed **140 Markdown files / 1476 local links**, no errors. Standard STF and STCS must be updated together; no protocol field or configuration migration is required.
+
+## 2026-11-30 — confirmed rail review, topology versions and onboard MA continuity
+
+Final complete offline build passed **163 Java test entry points on 26.2 and 163 on 26.3**. Log: `Common/logs/graph-local-continuity-release-20261130.log`. Validated standard set: STA 2.10.3 / STF 5.1.13 / STCS 4.4.3 / SAL 0.9.8 / PCC 2.7.2. Latest contains these five validated plugins. No server startup or deployment; isolated STF-TC/TCF sources and distribution remain unchanged.
+
+### Rail review and version growth
+
+LoadedRailReviewTest checks transient disconnected/connected shapes, inconsistent repair evidence, absent second-pass evidence, persistent loaded breaks and confirmed repairs. Runtime reads each loaded region twice, two ticks apart; an interrupted pass publishes no partial results. A fresh route scan no longer erases review-confirmed broken geometry. Restored geometry schedules a new review. GraphIncrementalTest verifies that diagnostic-only/no-op scans retain the same immutable graph even with candidate task IDs 11802/11999, actual fault changes increment the published version by exactly one, repeated faults do not republish, and immutable signatures are shared by train dependency checks. Existing versions are not reset. No current production fault coordinates or false-positive rate were inferred from the user's version number.
+
+### Manual and SAL MA continuity
+
+StaOperationalIntegrationTest now exercises both manual and automatic sources through graph-before-MA publication. Only an already accepted, fresh, still-published grant with STCS proof covering its entire MA path can bridge the version gap. Real onboard ATP retains the grant identity and consumed distance. Changed/unavailable proof, stale snapshots, explicit withdrawal and late old snapshots cannot restore permission. Existing GraphRevisionAuthorityTest checks real STCS migration across a remote fault and revocation for a fault on the train's own route. Complete SAL route dependencies remain required by STCS; checking only the rail beneath the leader is insufficient for authorised route changes ahead.
+
+Documentation validation passed 140 Markdown files / 1475 local links with no errors before packaging. [Rules and acceptance](Common/doc/SCOPED-GRAPH-UPDATES.md).
+
+## 2026-11-30 — running TIMS recovery and STF 4.0 comparison
+
+Selected-module offline build passed **113 Java test entry points on 26.2 and 113 on 26.3** for STA / STF / SAL. Log: `Common/logs/tims-running-recovery-20261130.log`. No server startup or deployment; Latest was not changed. The isolated STF-TC comparison source was not modified.
+
+Source comparison: tag `suite-v4.0.0` contains STF 4.0.0 and no TrainIntegrityMonitor. Commit `43965e5` (STF 4.0.8) introduced the current monitor; its source is unchanged through the current working tree. Freshness (1000 ms), sampling skew (500 ms), transient grace (750 ms), projection distance (0.5 blocks) and persistent gap checks therefore explain additional stop conditions relative to 4.0.0, but do not prove a recent increase in production event frequency. Recent production TIMS reason counts were not available in the inspected logs.
+
+Running automatic recovery now checks transient TIMS holds on the leader tick and polls an already-started authority release without requiring repeated RECOVER packets. It retains full-consist standstill, matching manifest, fresh COMPLETE integrity, dispatcher/independent Trip/overrun restrictions, and a fresh STCS snapshot proving no old grant or pending SR. Completion keeps brakes applied until a newer driving intent arrives; ordinary MA/ATP protection still governs traction. SAL resets its three-attempt recovery budget after a healthy integrity observation rather than accumulating attempts across independent incidents.
+
+AutomaticTimsRunningRecoveryTest covers all four recoverable transient causes, autonomous continuation after acknowledgement, unavailable/stale authority snapshots, live old grants, pending SR, a new independent Trip during release, the old-demand barrier, moving members and retained real-fault holds. Existing restart, parked recovery, authority release, braking and SAL tests also passed.
+
+## 2026-11-29 — scoped RailGraph updates (STCS 4.4.2)
+
+Selected-module offline validation passed **65 Java test entry points on 26.2 and 65 on 26.3** for STA / STCS. Final log: `Common/logs/scoped-graph-release-20261129.log`. This is an STCS-only update built with STA 2.10.3; it does not publish or rebuild unrelated components in Latest. No server was started, no production deployment or ledger cleanup was performed.
+
+GraphRevisionAuthorityTest exercises the real runtime for manual and automatic trains: a remote confirmed fault changes global revision while the unchanged train's executable grant retains its identity; fresh in-flight reports and renewals are checked against actual dependencies; unknown revisions are rejected; a confirmed break on the train's own route withdraws permission. GraphIncrementalTest covers unloaded/unknown-port diagnostics, scan caps, scan-budget changes, preservation of known connections and real break invalidation. TrafficCompetitionRuntimeTest adds an unrelated graph expansion during the release barrier, verifies unchanged batch progress and receipts, then changes the competition region and verifies BLOCKED. Existing loaded-chunk/scan race, TIMS, occupancy, route, point and dispatcher tests remain passing.
+
+The old ShadowRuntimeTest assertion that every rebuild must invalidate demand was updated to require retention for identical topology. An intermediate new competition test exposed a strict revision check in the stopped-release confirmation; the final implementation applies the same fresh-report geometry proof there, with all physical standstill and ownership checks retained. [Rules and Chinese acceptance steps](Common/doc/SCOPED-GRAPH-UPDATES.md).
+
+## 2026-11-29 — braking motion and synchronized hard stops
+
+Final offline build passed **159 Java test entry points on 26.2 and 159 on 26.3**, recorded in `Common/logs/braking-motion-final-20261129.log`. Compatible set: STA 2.10.3 / STF 5.1.10 / STCS 4.4.1 / SAL 0.9.7 / PCC 2.7.2. No server startup, production deployment, occupancy cleanup or protection bypass.
+
+BrakeIntentContractTest checks existing-field brake-only semantics, unchanged Packet identity and JSON shape, exact zero targets and legacy positive-cruise behaviour. AutomaticBrakingMotionTest runs the real TrainAutomation demand and real TrainRailPath with all four bundled dynamics profiles: brake-only renewals preserve the accepted target, physical travel follows deceleration and remaining distance tracks actual movement. HardStopSynchronizationTest verifies model/old-frame clearing, per-member real stop observations, partial EoA displacement, blocked points and retained MA/TR/PT/TIMS. ReturnBerthGuardTest checks 100 valid moving-return checks without added holds and silent renewal without withdrawal or another MA request. Competition and override tests assert brake-only intent semantics.
+
+The first run exposed a test fixture's missing Location overload for world.getBlockAt; the fixture was corrected and the complete build rerun successfully. Production riding acceptance remains pending. [Behaviour and Chinese test steps](Common/doc/BRAKING-AND-HARD-STOP.md).
+
+Documentation validation passed: **133 Markdown files, 1438 local links, zero errors**. Distribution scripts additionally verify extracted relative links and package hashes.
+
+## 2026-11-29 — initial turnback observation ordering and intention stability
+
+Final offline build passed **156 Java test entry points on26.2 and156 on26.3**, log `Common/logs/turnback-observation-20261129.log`. Compatible STA2.10.2 / STF5.1.9 / STCS4.4.1 / SAL0.9.6 / PCC2.7.2. No server startup, production deployment, occupancy cleanup or permission bypass.
+
+VehicleObservationTest reproduces RETURN_RELEASE rejection when a new vehicle frame is checked against an earlier cycle clock, then uses the real ManeuverControl release/reverse flow to prove post-sample time advances to RETURN_REVERSING. Genuine stale/future data, nonzero speed, unknown body, TIMS hold and TR remain rejected with distinct reasons. AutomaticBodySnapshotTest verifies source-side post-capture member validation and unchanged missing/stale/future/cross-world rejection. ManeuverEndpointTest reproduces the empty endpoint sample window for0.1+0.2 path accumulation and verifies direct final-edge interpolation, including partial edges. Existing protection, handover, MA sequencing, competition, manual override and initial/intermediate reversal regressions pass.
+
+Read-only production replay used the previously supplied revision430 export, not live9431. The real STCS storage codec expanded606 compressed straight paths to the original960 edges. A6-car/1.15-block-spacing model at the matched177m edge's23m position produced a valid initial reversal: span5.75blocks, reverse leading offset159.75m, one leg/reversal and129.15m to the displayed target. The nearest old-map point is approximately36m away. Occupancy predicate was deliberately free for geometry verification; no current traffic clearance is inferred. Initial direct disk-to-Topology loading omitted compressed edges and failed; decoding through the existing storage codec corrected the replay. Raw production graph data and local replay tooling remain outside the distribution allowlist.
+
+Real local Edge `SkyPCC/tests/intention-browser.cjs` passed selected-train drawing, four languages, missing geometry with RETURN_RELEASE/body-reason fallback, progress, stale/graph mismatch hiding, live-layer toggles, deselection, escaping and no writes. Node i18n passed519 four-language keys/placeholders. All130 Markdown files and1405 local links passed before this record; final extracted distribution links/hashes are independently checked. `git diff --check` passed with line-ending warnings only. No claim is made that this version fixes the separately diagnosed zero-distance hold/physical-speed mismatch.
+
+[生产图审计](Common/doc/PRODUCTION-TURNBACK-AUDIT-2026.11.29.md) · [现行规则与复测](Common/doc/TURNBACK-OBSERVATION.md) · [Release notes](Common/doc/RELEASE-2026.11.29-TURNBACK-OBSERVATION.md).
+
+## 2026-11-28 — depot restart fitting, routing clearance and PCC intent/layers
+
+Final build passed **153 Java test entry points on26.2 and153 on26.3**, log `Common/logs/depot-intention-release-20261128.log`. Compatible STA2.10.2 / STF5.1.8 / STCS4.4.1 / SAL0.9.5 / PCC2.7.1. No test/production server startup, deployment or occupancy-ledger clearance.
+
+RestartBerthPlanTest reproduces the production48–63m slot,6.75-block consist and saved59.866m centre, recomputes59.125m, requires real movement rather than changing observation coordinates, handles no-fit/alternate-slot intent and persists a depot-only restart job. RestartAdjustmentTest exercises actual STF restoration: original saved-target/ticket proof, unchanged physical source, preserved PT, no replayed intent/MA, and conservative configured point-clearance distances. Restored control remains stopped until normal STCS/STA routing grants permission.
+
+ManeuverClearanceTest checks direct-route fast acceptance, a short safe initial reversal beating a complete long loop, bounded shortest-path distance/deadline, whole-tail7.5/custom12-block clearance and rejection of the old2-block turning location. Existing intermediate/multiple reversal, single/double storage road, body conflict, automatic points, traffic competition, TIMS, restart and handover tests pass. ManeuverProjectionTest checks immutable advisory segments/reversal markers, progress/counts, graph/time fences, JSON roundtrip, legacy Train constructors and planningOnly enforcement.
+
+Real local Edge headless tests passed: `SkyPCC/tests/intention-browser.cjs` verifies selected-train wiring, directed plan paths, explicit turnback markers, four languages, leg progression, stale/graph mismatch removal, live-layer toggle, deselection, escaping and no control writes. `SkyPCC/tests/operating-map-browser.cjs` additionally verifies the infrastructure master switch hides engineering edge lines and selection highlights across polling, restores them on enable and preserves independent SAL/route layers. Its existing route-editor/drag/keyboard/token/conflict regressions also passed. Screenshot inspected: `Common/target/pcc-maneuver-intention.png`.
+
+Node i18n checks passed513 four-language keys/placeholders, and edge-line checks passed. Optional older `pcc-events-test.cjs`, `shadow-pcc.cjs` and `pcc-switch-ui.cjs` could not start because Playwright is not installed; no successful execution is claimed for them. New/affected UI behavior was tested using the direct-CDP real-browser harness instead. All126 Markdown documents and1374 links passed before this record; final distribution extraction revalidates every local link and file hash. `git diff --check` passed with line-ending warnings only. [现行规则及复测](Common/doc/DEPOT-RESTART-AND-INTENT.md) · [Release notes](Common/doc/RELEASE-2026.11.28-DEPOT-INTENT.md).
+
+## 2026-11-28 — SAL0.9.4 route-demand priority over heartbeat
+
+Full offline build passed **149 Java test entry points on26.2 and149 on26.3**, log `Common/logs/authority-transition-20261128.log`. Compatible STA2.10.1 / STF5.1.7 / STCS4.4.1 / SAL0.9.4 / PCC2.7.0. No server startup, production deployment or occupancy clearance.
+
+Production diagnostics establish that test2's current20-edge plan starts on the last edge of its still-renewed17-edge authority demand, where the executable FS EoA is1m ahead. The early renewal pass and late demand pass share a timer, starving changed-path submission. AuthorityMaintenance now queues the latest validated demand before checking pending replies, prioritizes it after the current operation finishes, and keeps identical renewals and failed-request retries throttled. Graph-revision and explicit-reset fences remain; no STCS/STA MA grant semantics or Packet IDs change.
+
+AuthorityMaintenanceTest exercises the real runtime coordinator with synchronous and delayed futures: old17/new20 shared-edge transition, two-pass starvation, demand during an older request, failed heartbeat retaining demand, one-operation-at-a-time sequencing, silent unchanged renewal, rate-limited rejection retry, graph-version gating and reset. It passed on both cores. Existing automatic point/traffic conflict, competition, manual override, TIMS, restart and handover regressions also pass. SAL status distinguishes accepted-path count and latest-demand count. Actual production traversal still requires acceptance; the separate test1 berth-fit failure remains protected.
+
+All123 Markdown files and1346 local links passed validation before this record was inserted; distribution packaging revalidates the final extracted links and hashes. `git diff --check` passed with line-ending warnings only. All supported language summaries, module manuals, Chinese test steps and the STA contract are updated. [现场分析与复测](Common/doc/SAL-AUTHORITY-TRANSITION.md) · [Release notes](Common/doc/RELEASE-2026.11.28-AUTHORITY-TRANSITION.md).
+
+## 2026-11-28 — manual-state synchronization and train-name commands
+
+STA2.10.1 / STF5.1.7 / STCS4.4.1 / SAL0.9.3 / PCC2.7.0. Final frozen-source offline build passed **148 Java test entry points on26.2 and148 on26.3**, log `Common/logs/manual-state-names-final-20261128.log`. No server startup or deployment. An earlier in-progress build missed a newly added shared source because its file list had already been captured; the final clean build includes that helper and passes both cores.
+
+ManualControlSynchronizationTest exercises real repeated-driver acquisition, preserves the human lease and TR/PT/TIMS/isolation, rejects a real automatic-session takeover, and verifies STCS-source-fenced orphan handoff. ControlStateContractTest checks serialization and the null default for older providers. OrphanOverridePolicyTest checks freshness/identity/owner gates, manual rejection, independent persisted recovery storage and renewed withdrawal proof after restart. Existing ManualOverrideFlowTest verifies stop/release/handoff ordering and unavailable-authority waits. TrainCommandTargetsTest covers name resolution, case/prefix completion, rename/removal, duplicate rejection, full UUID compatibility and rejection of abbreviated UUIDs.
+
+AutomaticPointRuntimeTest now verifies that `/stcs automatic` diagnostic generation does not tick, emit MA events or actuate points, and correctly reports the accepted path and next misaligned point. SAL status additionally reports its plan endpoint and submitted path. Production FS1m ROUTE_END remains a diagnostic finding, **not a verified routing fix**; the production output is still needed to distinguish a submitted route ending here from point/occupancy restrictions. No frozen bodies or ledger entries were cleared.
+
+All120 Markdown files and1318 local links passed `node Common/validate-docs.cjs`; `git diff --check` passed (line-ending warnings only). Multilingual suite/driver docs, module version headings, STA contract, Chinese test steps and command examples are updated. [中文本版规则](Common/doc/MANUAL-CONTROL-STATE.md) · [Release notes](Common/doc/RELEASE-2026.11.28-MANUAL-STATE.md).
+
+## 2026-11-28 — SAL 0.9.2 displayed-code stability
+
+Full offline build passed **144 Java test entry points on 26.2 and 144 on 26.3**. Log: `Common/logs/handover-stability-20261128.log`. Compatible STA2.10.0 / STF5.1.6 / STCS4.4.0 / SAL0.9.2 / PCC2.7.0. No Minecraft test-server startup or production edit.
+
+DepotHandoverStabilityTest verifies that missing/stale/temporarily unknown-body polls suspend issued consent without deleting or replacing it; fresh current-state checks remain required, actual motion invalidates the offer, expiry and explicit replacement have distinct errors, and read-only diagnostics do not disclose the code. The original eligible berth is preferred while valid; uncertain graph coverage suspends rather than selecting another overlapping berth. Existing receipt-race, explicit-lease consent, protection, competition and retained-point tests also pass.
+
+Production screenshots showed repeated generic expiry despite apparent standstill. This fixes a concrete poll-side invalidation path; actual vehicle/lease motion at that location still needs production acceptance. Revised errors and /sal info distinguish these causes instead of claiming every failure is a stop problem.
+
+[Updated handover contract](Common/doc/SAL-HANDOVER-RECEIPT.en.md) · [中文重测说明](Common/doc/SAL-HANDOVER-RECEIPT.md)
+
+## 2026-11-28 — SAL 0.9.1 handover receipt snapshot race
+
+STA2.10.0 / STF5.1.6 / STCS4.4.0 / SAL0.9.1 / PCC2.7.0. Full offline build passed **143 Java test entry points on 26.2 and 143 on 26.3**. Log: `Common/logs/handover-race-20261128.log`. No server startup, deployment or production edit.
+
+DepotHandoverRaceTest reproduces a confirmed offer surviving driver absence between receipt polls, a receipt newer than the polling clock, a pre-confirmation old receipt, wrong lease/driver, one-shot consumption, release at the30s boundary, bounded polling grace, unchanged1500ms freshness, movement cancellation and renewed lease rejection. DepotHandoverTest now distinguishes absence from an actual explicit original-lease receipt; existing STF consent/protection commit regressions also pass.
+
+Production polling now snapshots drivers before receipts, validates with a fresh clock, skips future receipts without marking them seen, consumes only matching confirmations and avoids re-adding manual reservation from an older driver snapshot after successful capture. /sal info exposes the last runtime handover progress/result. Actual production transfer still requires user acceptance after upgrade; old lost consent is not reconstructed automatically.
+
+[中文修复与重测步骤](Common/doc/SAL-HANDOVER-RECEIPT.md) · [English](Common/doc/SAL-HANDOVER-RECEIPT.en.md)
+
+## 2026-11-28 — competition batches and retained point-lock recovery
+
+STA 2.10.0 / STF 5.1.6 / STCS 4.4.0 / SAL 0.9.0 / PCC 2.7.0. Final offline build passed **142 Java test entry points on 26.2 and 142 on 26.3**. Log: `Common/logs/competition-delivery-20261128.log`. No Minecraft server was started or modified.
+
+- TrafficCompetitionContractTest covers immutable/JSON v11 snapshots, private Message6508/Packet5120 separation, wrong headers and inert default acknowledgement.
+- TrafficCompetitionTest covers numeric 1–60s/default5s configuration, actual wait cycles versus normal queues, continuous-stop reset, stable first-stop order, frozen late waiters, all-release barrier, wrong generation/lease, body-in-zone refusal, unavailable source, graph change, confirmed deletion and whole-body-plus-reservation clearance.
+- TrafficCompetitionRuntimeTest exercises two physical directed approaches with competing historical reservations through the actual ShadowRuntime; checks release acknowledgements, unchanged body occupancy, one allowed requester, blocked queued retries without route resurrection, stale sequence fences and guarded cancellation.
+- CompetitionFlowTest covers the real SAL coordinator: stopped intent, lease heartbeat before release, asynchronous release completion before typed acknowledgement, preserved task phase, fresh RUN, completion and failed/restarted-source holds.
+- Extended AutomaticPointRuntimeTest reproduces the train's own historical point lock, requires the onboard held-stop/withdrawal handshake, realigns after confirmation and rejects automatic withdrawal of a foreign retained lock. This reproduces a cause of single-train ROUTE_POINT_UNCONFIRMED; no assertion that the specific production layout was inspected or accepted.
+- `node SkyPCC/tests/competition-browser.cjs`: real hidden Edge with temporary local HTTP fixtures passed polling, progress/FIFO/late queue, four languages, stale-data HOLD, text escaping, completion and zero writes. Screenshot `Common/target/pcc-competition.png` inspected; panel is visible at the top of the sidebar.
+- `node SkyPCC/tests/operating-map-browser.cjs`: existing real browser editor/map regression passed mouse/keyboard reorder, cancellation, diagnostics, preserved polling, narrow editor, station selection, recovery, authentication/publication/conflict fencing and four languages. `i18n.cjs` passed505 keys; `edge-line.cjs` passed.
+- The optional unchanged `control-https-policy.cjs` harness could not run because its Playwright module is absent. No HTTPS/control-policy implementation changed; the new competition panel is read-only and its zero-write behavior passed the new browser test.
+- Runtime freshness is evaluated after collecting concurrent provider snapshots, avoiding false future timestamps and interrupted stop confirmation. Group removal only follows existing confirmed destruction/explicit clearance, never missing telemetry.
+
+[中文规则与生产验收](Common/doc/TRAFFIC-COMPETITION.md) · [English contract](Common/doc/TRAFFIC-COMPETITION.en.md)
+
+## 2026-11-28 — transient TIMS Trip recovery, stale manual jobs and sign diagnostics
+
+STF 5.1.6 / SAL 0.8.2 / STA 2.9.3 / STCS 4.3.6 / PCC 2.6.4. Final full offline build passed **138 Java test entry points on 26.2 and 138 on 26.3**. Log: `Common/logs/restart-diagnostics-final-20261128.log`; no compiler access exceptions or test failures in this final run. An earlier run exposed test snapshot-clock races; fixtures now use fixed published snapshots rather than creating future evidence inside a supplier.
+
+- AutomaticTimsRestartTest reproduces owned transient TIMS TR before and after manual TIMS acknowledgement, parked and operating restart candidates, safe TR→PT→SB, parked proactive recovery and unavailable-authority holds. Independent TR, PT and gap faults remain blocked.
+- SalRestartPersistenceTest round-trips attributable transient Trip provenance as well as genuine TR/PT and per-boot fencing. RestartRecoveryTest accepts only STF READY attestation for TR and rejects blocked candidates.
+- SalDiagnosticsTest checks stale-job retirement against the current manual desk, old-owner MA/SR, freshness, administrator override and unrelated/manual-lease permissions; diagnostic rendering retains state and explains coverage, TIMS and task rejection. Help includes read-only /sal info.
+- ManualTaskRetirement does not reset occupancy or clear protection. /sal info reads registered metadata and snapshots without registering devices, loading chunks, requesting MA or changing jobs.
+- No test-server startup or production operation. Actual Folia in-game prompts, sign proximity and live restart behavior await user acceptance; these are not claimed as completed live tests.
+
+[Recovery/diagnostics contract](Common/doc/SAL-RECOVERY-DIAGNOSTICS.en.md) · [中文验收](Common/doc/SAL-RECOVERY-DIAGNOSTICS.md)
+
+## 2026-11-27 — enforce handover and restart restoration
+
+STA 2.9.3 / STF 5.1.5 / SAL 0.8.1; STCS 4.3.6 and PCC 2.6.4 unchanged. Full offline build passed **136 Java test entry points on 26.2 and 136 on 26.3**. Log: Common/logs/restart-enforce-release-20261127.log.
+
+New RestartContractTest, AutomaticRestartStateTest, SalConsentRestoreTest, SalRestartPersistenceTest and RestartRecoveryTest cover typed Packet5119, wrong envelopes/tickets/owners, explicit consent-only mode upgrades, stale observations, real faults, persistent TR/PT, legacy rejection, per-boot identity and rebuilding RETURN without old MA/reversals. DriverSafetyTest now asserts TR/PT retention. Old-source/provider defaults remain inert. No test server startup, production operation or live restart acceptance is claimed.
+
+[Contract and limitations](Common/doc/SAL-ENFORCE-AND-RESTART.en.md) · [Chinese acceptance steps](SkyATO-Lite/TEST.zh.md)
+
 
 **[UPDATED · SAL 0.8.0]** Bounded intermediate-reversal pickup/return routing is shipped (up to4 reversals); unbounded shunting, direction-policy proposals and a Python planner remain separate design work. [Runtime contract](Common/doc/SAL-MANEUVERS-AND-HANDOVER.en.md).
 

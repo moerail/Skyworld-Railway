@@ -12,7 +12,7 @@ enum ProtectionMode {
             case "isolate" -> ISOLATED;
             case "bypass" -> BYPASS;
             case "shadow" -> SHADOW;
-            case "enforce" -> ACTIVE;
+            case "active", "enforce" -> ACTIVE;
             default -> throw new IllegalArgumentException("protection.invalid");
         };
         if (!enabled) return RECOVERING;

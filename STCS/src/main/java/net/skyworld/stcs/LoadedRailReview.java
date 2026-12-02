@@ -24,6 +24,23 @@ final class LoadedRailReview {
         }
         return true;
     }
+    /** A shape changing while a point settles is unknown, not a confirmed break or repair. */
+    static Map<Position,Boolean> confirmed(Map<Position,Boolean> first,Map<Position,Boolean> second) {
+        var result=new HashMap<Position,Boolean>();
+        first.forEach((p,valid)->{if(Objects.equals(valid,second.get(p)))result.put(p,valid);});
+        return Map.copyOf(result);
+    }
+    private static Map<Position,Boolean> observe(World world,Chunk chunk,List<Sample> samples) {
+        if(!world.isChunkLoaded(chunk.x(),chunk.z()))throw new RailGeometry.ChunkUnavailableException();
+        var result=new HashMap<Position,Boolean>();
+        for(var sample:samples) {
+            var p=sample.centre();var location=new Location(world,p.x(),p.y(),p.z());
+            RailGeometry.requireAvailable(location);
+            boolean valid=connected(RailGeometry.shape(location.getBlock()),sample);
+            result.merge(new Position(p.world(),p.x(),p.y(),p.z()),valid,(a,b)->a&&b);
+        }
+        return Map.copyOf(result);
+    }
     static void start(StcsPlugin plugin,RailGraph graph,Consumer<Map<Position,Boolean>> done) {
         var switches=new HashMap<Position,Map<String,String>>();
         for(var n:graph.nodes)if(n.type().equals("switch")&&n.rail()!=null)switches.put(n.rail(),n.ports());
@@ -48,16 +65,15 @@ final class LoadedRailReview {
             if(world==null||!world.isChunkLoaded(c.x(),c.z())){complete.run();continue;}
             try {Bukkit.getRegionScheduler().run(plugin,world,c.x(),c.z(),task->{
                 try {
-                    if(!world.isChunkLoaded(c.x(),c.z()))return;
-                    for(var sample:entry.getValue()) {
-                        var p=sample.centre();var location=new Location(world,p.x(),p.y(),p.z());
-                        RailGeometry.requireAvailable(location);
-                        boolean valid=connected(RailGeometry.shape(location.getBlock()),sample);
-                        result.merge(new Position(p.world(),p.x(),p.y(),p.z()),valid,(a,b)->a&&b);
-                    }
-                } catch(RailGeometry.ChunkUnavailableException ignored) { /* no evidence after an unload race */ }
-                catch(RuntimeException ex){plugin.getLogger().log(java.util.logging.Level.WARNING,"Loaded rail review failed",ex);}
-                finally{complete.run();}
+                    var first=observe(world,c,entry.getValue());
+                    Bukkit.getRegionScheduler().runDelayed(plugin,world,c.x(),c.z(),again->{
+                        try {result.putAll(confirmed(first,observe(world,c,entry.getValue())));}
+                        catch(RailGeometry.ChunkUnavailableException ignored) { /* neither partial pass is evidence */ }
+                        catch(RuntimeException ex){plugin.getLogger().log(java.util.logging.Level.WARNING,"Loaded rail review confirmation failed",ex);}
+                        finally{complete.run();}
+                    },2);
+                } catch(RailGeometry.ChunkUnavailableException ignored) {complete.run();}
+                catch(RuntimeException ex){plugin.getLogger().log(java.util.logging.Level.WARNING,"Loaded rail review failed",ex);complete.run();}
             });}catch(RuntimeException ex){complete.run();}
         }
         if(end<groups.size())Bukkit.getGlobalRegionScheduler().runDelayed(plugin,t->launch(plugin,groups,end,result,complete),1);

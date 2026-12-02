@@ -1,5 +1,7 @@
 # SAL admin override and slope localisation
 
+**[UPDATED · SAL0.9.3]** Taskless override now also covers proven residual automatic configuration/session/restart state. It requires fresh standstill and verified old-authority withdrawal; ordinary manual trains remain excluded. [Current state and contract](MANUAL-CONTROL-STATE.en.md).
+
 **[ADDED / FIXED · 2026-11-26 · SAL0.7.5 / PCC2.6.4]** Rail coordinates and heading now come from one STF telemetry frame. Uncertainty brakes immediately with a default2s recheck; bounded endpoint tolerance0.75blocks and projection tolerance1.5blocks are configurable. Independent wrong-branch confirmation recovers earlier. No new/extended MA is granted. Original failures persist in /sal status and are visible in PCC event text. [Detailed policy](SAL-LOCALISATION-TOLERANCE.en.md)
 
 STA2.9.2 / STF5.1.2 / STCS4.3.5 / SAL0.7.5 / PCC2.6.4, 2026-11-26.

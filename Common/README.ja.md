@@ -1,5 +1,31 @@
 # SkyRail Suite — 日本語詳細マニュアル
 
+**Licensing (2026-12-02): STF/STA — MIT; STCS/SAL/SkyPCC — AGPL-3.0-only.** [Scope / 许可范围](../LICENSES.md).
+
+**[2026-12-01 · STCS 4.4.4 / STF 5.1.14]** 正式なコマンドは `/stcs admin active true|false`。`enforce` は互換別名です。`false` で RECOVERING に入り、停車後に対象のチャネルを有効化します。保存状態 `ACTIVE` は不変です。
+
+**[修正 · STCS4.4.2 · 2026-11-29]** 読み込み済みチャンクのみを走査します。未読み込み境界や走査上限では既存接続を保持し、診断だけでは図の版を更新しません。経路全体の依存関係が不変なら MA 要求・予約・方向を維持します。実際の断線と保護条件は引き続き有効です。 [Details / 详细规则](doc/SCOPED-GRAPH-UPDATES.en.md)
+
+**[修正／追加 · 2026-11-29 · STA2.10.3 / STF5.1.10 / SAL0.9.7]** 通常の待機は既存の停止目標を維持し、設定された曲線で減速します。強制停止時は内部速度と古い移動目標を同期し、各車両が実際の停止を報告します。有効な帰庫経路と MA があり、競合がなければ継続運転して MA を更新します。実際の折返しには停止が必要です。MA、EoA、TIMS、TR/PT、占有保護は維持します。 [Details / 详细规则](doc/BRAKING-AND-HARD-STOP.en.md)
+
+**[修正／追加 · 2026-11-29 · STF5.1.9 / SAL0.9.6 / PCC2.7.2]** 観測取得後の時刻で検証し、駅での初回折返し時に新観測を未来扱いする誤判定を修正。車体と運転意図は同じ観測を使用。終端は末辺から補間し、小数誤差による空サンプルを回避。待機・意図利用不可の理由を表示し、停止・TIMS・TR/PT・MA条件は維持。 [Details / 详细规则](doc/TURNBACK-OBSERVATION.en.md)
+
+**[追加／修正 · 2026-11-28 · SAL0.9.5 / STF5.1.8 / STA2.10.2 / PCC2.7.1]** 再起動時に庫内停止中心を再計算。移動は自検・新MA取得後に行い、収まらなければ別の有効庫位を選択。単純な最短経路を優先し、折返しはSTA報告の列車後端離隔を確保。PCCに読取専用の運転意図・区間方向・折返点を表示し、期限切れ情報を隠す。工務レイヤーを切ると線路線も非表示。TIMS・TR/PT・占有保護は維持。 [Details / 详细规则](doc/DEPOT-RESTART-AND-INTENT.en.md)
+
+**[修正 · SAL0.9.4 · 2026-11-28]** 新経路要求が旧経路の心拍待ち時間に阻まれ続ける不具合を修正。検証済みの最新要求を非同期応答中も保持し、旧操作完了後に優先送信。同時要求は一つ、同一経路は静かな更新のみ、拒否後の再試行間隔は維持。STCS/STA、図版・リセット境界、占有と保護は維持。 [Details / 详细规则](doc/SAL-AUTHORITY-TRANSITION.en.md)
+
+**[修正／追加 · 2026-11-28 · STF 5.1.7 / SAL 0.9.3 / STCS 4.4.1 / STA 2.10.1]** 手動引継ぎ時に残存する自動属性を解除。SALタスクがなくても自動状態が残る車両は、管理者が停止・旧MA撤回を確認してoverride可能。TIMSとTR/PTは維持。stop/resume/finish/overrideは列車名と前方一致のTab補完に対応し、UUIDも使用可能。STCSの列車指定も同様。設備・競合グループIDは変更なし。/stcs automatic <列車名>とSAL状態に読取専用の経路終端診断を追加。 [Details / 详细规则](doc/MANUAL-CONTROL-STATE.en.md)
+
+**[修正 · SAL 0.9.2 · 2026-11-28]** 表示済み確認コードを元の30秒以内で観測欠落・古い観測・一時的車体未確認から保護。クリック時には最新の全車停止証拠を必要とします。実際の移動・位置逸脱・運転権や保護の変更は取消。元の隣接留置位置を優先し、エラーと /sal info に期限・再発行・移動・運転権の理由と残り時間を表示。コードは公開せず、0.9.1も含みます。 [Details / 详细规则](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+**[修正 · SAL 0.9.1 · 2026-11-28]** 確認後の /st release でも IDLE に残る回执・運転士スナップショット間の競合を修正。元の運転権の新鮮な明示的解放回执を待ち、未来・確認前の回执で同意を消費しません。操作30秒、回执1500msは維持。不在を同意とせず、実際の保護は解除しません。/sal info に移管進捗を追加。 [Details / 详细规则](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+**[追加／修正 · 2026-11-28 · STA 2.10.0 / STCS 4.4.0 / SAL 0.9.0 / PCC 2.7.0]** STCS が自動列車の予約待ち循環を検出し、既定5秒（設定可）の全列車連続停止後、SAL が STA 経由で旧 MA を撤回して一列車ずつ通行順を与えます。後着列車は次組待ち、全車体と予約の解放後に交代。区域内車体・実故障・グラフ変更時は保持します。PCC に進捗表示を追加。同車の過去の転轍器ロックは確認停止・撤回を経て解除し、他車のロックは解除しません。 [Details / 详细规则](doc/TRAFFIC-COMPETITION.en.md)
+
+**[追加／修正 · 2026-11-28 · STF 5.1.6 / SAL 0.8.2]** 一時的 TIMS トリップの原因を確認後も保持し、CONFIRMED でも TR に残る列車の自動復帰を修正。独立した ATP/TR、PT、実故障は解除しません。手動運転権と旧 SAL 許可の撤回を確認後、当該列車の古いタスクを整理して車庫移管の案内を再開。他列車とは独立です。読み取り専用 /sal info で八ブロック以内の登録看板、接続、付近の列車、移管拒否理由を表示します。 [Details / 详细规则](doc/SAL-RECOVERY-DIAGNOSTICS.en.md)
+
+**[追加／変更 · 2026-11-27 · STA 2.9.3 / STF 5.1.5 / SAL 0.8.1]** SHADOW／BYPASS の手動列車も車庫で移管申請できます。運転士の確認後、明示的な `/st release` により ACTIVE（active）へ切り替え、SAL 待機に入ります。実際の TIMS 故障、TR/PT、指令保留、隔離は自動解除しません。再起動時は新版の保存証拠、連続二秒の最新状態確認、旧許可の撤回が必要です。留置車は待機へ、運行中だった列車は新たな許可を申請し帰庫してから待機へ戻ります。旧 MA・反転指令は再実行しません。旧保存形式からの初回更新では点検後に一度手動移管してください。 [Details / 详细规则](doc/SAL-ENFORCE-AND-RESTART.en.md)
+
 **[追加／修正 · SAL 0.8.0 / STF 5.1.4 · 2026-11-26]** 入庫移管通知の再送・期限切れコード更新と停止閾値の統一。出庫迎車と入庫は途中折返しに対応した分割経路を共用し、STCSのMA解放確認後にSTAで換向します。チャンク待機中は手動力行段を保持し、実牽引は禁止します。 [Details](doc/SAL-MANEUVERS-AND-HANDOVER.en.md)
 
 **[修正 · SAL 0.7.7 / STCS 4.3.6 · 2026-11-26]** 同時入庫でも選定済み進路・庫位を保持し、一時的競合は STCS の MA で待機・再開します。自動転轍で他列車の MA を取り消しません。庫位空間・留置車障害・実際の故障検査は維持。 [Concurrent returns](doc/SAL-RETURN-TRAFFIC.en.md)
@@ -80,11 +106,11 @@ depotを先に登録。応答子・分岐器・有向辺・当路線stationを�
 
 | ファイル / 構成 | 版 | 役割 |
 | --- | --- | --- |
-| SkyworldTrainAPI / STA | **2.9.2** | 型付き契約、テレメトリ、運転・指令サービス |
-| SkyTrainFolia / STF | **5.1.4** | 編成、物理、チャンク票、手動運転、TIMS、ATP、実体操作 |
-| STCS | **4.3.6** | 工務、軌道図、測位、在線、予約、MAと進路裁定 |
-| SkyATO-Lite / SAL | **0.8.0** | 運行計画、呼出、停車、乗客Title、入庫と移管。実体は直接操作しない |
-| SkyPCC / PCC | **2.6.4** | 工務/運行Web地図、車両基地一覧、認証付き指令操作 |
+| SkyworldTrainAPI / STA | **2.10.4** | 型付き契約、テレメトリ、運転・指令サービス |
+| SkyTrainFolia / STF | **5.1.17** | 編成、物理、チャンク票、手動運転、TIMS、ATP、実体操作 |
+| STCS | **4.4.6** | 工務、軌道図、測位、在線、予約、MAと進路裁定 |
+| SkyATO-Lite / SAL | **0.9.9** | 運行計画、呼出、停車、乗客Title、入庫と移管。実体は直接操作しない |
+| SkyPCC / PCC | **2.7.3** | 工務/運行Web地図、車両基地一覧、認証付き指令操作 |
 
 ## 目次
 
@@ -112,11 +138,11 @@ depotを先に登録。応答子・分岐器・有向辺・当路線stationを�
 
 | ファイル / 構成 | 版 | 役割 |
 | --- | --- | --- |
-| SkyworldTrainAPI / STA | **2.9.2** | 型付き契約、テレメトリ、運転・指令サービス |
-| SkyTrainFolia / STF | **5.1.4** | 編成、物理、チャンク票、手動運転、TIMS、ATP、実体操作 |
-| STCS | **4.3.6** | 工務、軌道図、測位、在線、予約、MAと進路裁定 |
-| SkyATO-Lite / SAL | **0.8.0** | 運行計画、呼出、停車、乗客Title、入庫と移管。実体は直接操作しない |
-| SkyPCC / PCC | **2.6.4** | 工務/運行Web地図、車両基地一覧、認証付き指令操作 |
+| SkyworldTrainAPI / STA | **2.10.4** | 型付き契約、テレメトリ、運転・指令サービス |
+| SkyTrainFolia / STF | **5.1.17** | 編成、物理、チャンク票、手動運転、TIMS、ATP、実体操作 |
+| STCS | **4.4.6** | 工務、軌道図、測位、在線、予約、MAと進路裁定 |
+| SkyATO-Lite / SAL | **0.9.9** | 運行計画、呼出、停車、乗客Title、入庫と移管。実体は直接操作しない |
+| SkyPCC / PCC | **2.7.3** | 工務/運行Web地図、車両基地一覧、認証付き指令操作 |
 
 **[追加 · 2026-11-21]** 今回の成果物はSAL固定運行・出入庫、手動/自動移管、RailGraph局所更新、実行型MA/ATP表示、PCC独立運行地図です。指令はSAL青色 `[SkyATO-Lite]`、STF灰色、STCS黄色。旧既定接頭辞だけを移行し、独自設定は保持します。バージョン欄にSALを追加し、旧ATP非介入表示を修正しました。
 
@@ -135,7 +161,7 @@ depotを先に登録。応答子・分岐器・有向辺・当路線stationを�
 1. ZIPを全展開し、世界とpluginsをバックアップして停機。配布plugins/内5JARをサーバーpluginsへコピーし旧同名版を除きます。文書をpluginsへ入れないでください。
 2. 一度起動して既定設定と5モジュールを確認し、停機して設定を統合、完全再起動します。ホットアンロードは使いません。
 3. `/st version ja`、`/stcs status`、`/sal help` を確認。サーバー機で http://127.0.0.1:8765/ を開き、更新後は強制再読込。遠隔公開は別途プロキシ・認証を設定します。
-4. `/st reload` は編成も再読込するため全列車停止が必要です。STCS/PCC設定は再起動。SAL旧タスクはRECOVERY_REQUIREDとなり、確認後resumeでまず入庫します。
+~~4. `/st reload` は編成も再読込するため全列車停止が必要です。STCS/PCC設定は再起動。SAL旧タスクはRECOVERY_REQUIREDとなり、確認後resumeでまず入庫します。~~ **[2026-11-27]** See the conditional RESTART_CHECK policy above.
 5. 更新時に台帳を消去しません。SHA256はファイル照合用です。Sourceと参照文書・画像は同梱し、切り戻しは整合したバックアップを使います。
 
 ```text
@@ -146,7 +172,7 @@ SkyATO-Lite-0.8.0.jar
 SkyPCC-2.6.4.jar
 ```
 
-[SHA256](../Latest/SHA256.json) · [LICENSE](LICENSE) · [ASSET-LICENSE](ASSET-LICENSE.md)
+[SHA256](../Latest/SHA256.json) · [Component licenses](../LICENSES.md) · [ASSET-LICENSE](ASSET-LICENSE.md)
 
 <a id="section-3"></a>
 
@@ -534,9 +560,9 @@ Bで呼ぶとA→B→C→AをB→C→A→Bへ回転し、終了後入庫しま�
 /sal train home maintown
 /sal awake MainTour MainStart
 /sal status
-/sal stop <trainUUID>
-/sal resume <trainUUID>
-/sal finish <trainUUID>
+/sal stop <train-name>
+/sal resume <train-name>
+/sal finish <train-name>
 ```
 
 既定500msの集約後、同じ公開版・始発訪問の迎車を優先再利用し、それ以外は待機SAL車両を最大割当・最小費用で選びます。走行可能経路、車体障害、完全で新鮮な観測、有人運転権、既存任務は必須条件です。推定迎車秒数＋非優先群加算（既定30秒）＋任意の在庫加算、迎車上限120秒。待ち時間を重み付けし120秒で理由付き失効となります。
@@ -545,7 +571,7 @@ Bで呼ぶとA→B→C→AをB→C→A→Bへ回転し、終了後入庫しま�
 
 既存SAL待機車は再移管不要です。手動車体がdepotに重なり3秒停止すると6桁確認コードを提示。/sal handover で即時要求、/sal handover <code> で承認し運転士が /st release を実行します。単独の解放は承諾になりません。入庫待機車は /sal release 後 /st drive で手動運転できます。
 
-再起動で未確定要求は取り消し、既存任務はRECOVERY_REQUIREDを保持。保存・定位・MA異常を低費用で無視しません。GLOBALは適合する任意グループへ入庫、RESTRICTEDは許可群だけです。中心停止と全車体空間判定を維持。ETAは完全な混雑・加速モデルではなく、予測再配置や任意の多段折返しも未実装です。
+~~再起動で未確定要求は取り消し、既存任務はRECOVERY_REQUIREDを保持。保存・定位・MA異常を低費用で無視しません。GLOBALは適合する任意グループへ入庫、RESTRICTEDは許可群だけです。中心停止と全車体空間判定を維持。ETAは完全な混雑・加速モデルではなく、予測再配置や任意の多段折返しも未実装です。~~ **[2026-11-27]** See the conditional RESTART_CHECK policy above.
 
 [共有配車契約（英語）](doc/SAL-SHARED-DISPATCH.en.md) · [中国語本番テスト手順](../SkyATO-Lite/TEST.zh.md)
 
@@ -787,7 +813,7 @@ node SkyPCC/tests/operating-map-browser.cjs
 
 コード/文書MITと別画像許諾を同梱。指令表示変更はMA判断、物理操作、スレッド所有境界を変えません。
 
-[LICENSE](LICENSE) · [ASSET-LICENSE](ASSET-LICENSE.md) · [TrainCarts](https://github.com/bergerhealer/TrainCarts) · [BKCommonLib](https://github.com/bergerhealer/BKCommonLib)
+[Component licenses](../LICENSES.md) · [ASSET-LICENSE](ASSET-LICENSE.md) · [TrainCarts](https://github.com/bergerhealer/TrainCarts) · [BKCommonLib](https://github.com/bergerhealer/BKCommonLib)
 
 ## 旧マニュアルと廃止手順
 

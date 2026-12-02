@@ -29,6 +29,8 @@ final class TrainChunkLoader {
         }
 
         Set<ChunkKey> desired = new HashSet<>();
+        Set<ChunkKey> required = new HashSet<>();
+        required.add(chunkAt(leaderLocation));
         addCorridor(desired, leaderLocation.getWorld().getName(), leaderLocation.getBlockX() >> 4,
                 leaderLocation.getBlockZ() >> 4, radius);
         for (MemberSnapshot snapshot : train.snapshots()) {
@@ -37,12 +39,44 @@ final class TrainChunkLoader {
             }
             addCorridor(desired, snapshot.worldName, ((int) Math.floor(snapshot.x)) >> 4,
                     ((int) Math.floor(snapshot.z)) >> 4, radius);
+            required.add(new ChunkKey(snapshot.worldName, ((int)Math.floor(snapshot.x)) >> 4,
+                    ((int)Math.floor(snapshot.z)) >> 4));
+        }
+        for (UUID member : train.members()) {
+            TrainMemberTarget target = train.latestMemberTarget(member);
+            if (target != null && target.location.getWorld() != null) required.add(chunkAt(target.location));
+        }
+        // Prefetch up to the largest frame, but require only the actual frame below.
+        TrainRailPath path = train.trackPath();
+        if (path != null) {
+            double reach = Math.max(train.maxSpeed, train.currentSpeed()) * 4.0 + 0.05;
+            for (var probe : path.probeAhead(reach, train.reversed)) {
+                var position = probe.trackPosition();
+                desired.add(new ChunkKey(position.worldName, position.railX >> 4, position.railZ >> 4));
+            }
         }
         if(plugin.automation()!=null) {
             for(var chunk:plugin.automation().corridor(train)) desired.add(new ChunkKey(chunk.world(),chunk.x(),chunk.z()));
         }
+        desired.addAll(required);
         replace(train.id(), desired);
-        synchronized(lock) { return loaded.containsAll(desired); }
+        // Newly requested background chunks do not constitute a physical boundary.
+        // Required chunks still need the region-owned plugin-ticket receipt, and
+        // the rail walker independently refuses unreadable track during movement.
+        synchronized(lock) { return loaded.containsAll(required); }
+    }
+
+    boolean readyForMovement(TrainRailPath path, boolean reversed, double distance) {
+        Set<ChunkKey> required = new HashSet<>();
+        for (var probe : path.probeAhead(distance, reversed)) {
+            var position = probe.trackPosition();
+            required.add(new ChunkKey(position.worldName, position.railX >> 4, position.railZ >> 4));
+        }
+        synchronized (lock) { return loaded.containsAll(required); }
+    }
+
+    private static ChunkKey chunkAt(Location location) {
+        return new ChunkKey(location.getWorld().getName(), location.getBlockX() >> 4, location.getBlockZ() >> 4);
     }
 
     void release(UUID trainId) {

@@ -4,6 +4,7 @@ public final class ProtectionModeTest {
     public static void main(String[] args) {
         UiMessages ui = new UiMessages(null);
         for (UiLanguage language : UiLanguage.values()) {
+            check(ui.text(language,"protection.invalid").contains("active")&&ui.text(language,"protection.invalid").contains("enforce"));
             check(!ui.text(language, "protection.tractionBlocked").equals("protection.tractionBlocked"));
             check(!ui.text(language, "protection.operation").equals("protection.operation"));
             check(!ui.text(language, "protection.operation.AUTO").equals("protection.operation.AUTO"));
@@ -24,11 +25,11 @@ public final class ProtectionModeTest {
             else mode.requireTraction(OperatingMode.SB);
             if (mode == ProtectionMode.ACTIVE) mode.requireTraction(OperatingMode.FS);
             check(mode.controlChannel() == (mode != ProtectionMode.ISOLATED));
-            for (String action : new String[]{"isolate", "bypass", "shadow", "enforce"}) {
+            for (String action : new String[]{"isolate", "bypass", "shadow", "active", "enforce"}) {
                 ProtectionMode target = switch (action) {
                     case "isolate" -> ProtectionMode.ISOLATED;
                     case "bypass" -> ProtectionMode.BYPASS;
-                    case "enforce" -> ProtectionMode.ACTIVE;
+                    case "active", "enforce" -> ProtectionMode.ACTIVE;
                     default -> ProtectionMode.SHADOW;
                 };
                 for (boolean stopped : new boolean[]{false, true}) {
@@ -46,6 +47,7 @@ public final class ProtectionModeTest {
         check(ProtectionMode.BYPASS.change("bypass", false, true) == ProtectionMode.RECOVERING);
         check(ProtectionMode.ISOLATED.change("bypass", false, true) == ProtectionMode.RECOVERING);
         check(ProtectionMode.restore("broken") == ProtectionMode.RECOVERING);
+        check(ProtectionMode.restore("ACTIVE") == ProtectionMode.ACTIVE);
         System.out.println("Protection mode exclusivity, restore and stop gates passed");
     }
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }

@@ -333,3 +333,15 @@ dialog p { overflow-wrap: anywhere; }
 .op-stopping-centre {fill:none;stroke:var(--amber);stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:auto;}
 
 .entry-reference {display:block;overflow-wrap:anywhere;color:var(--muted);font-size:10px;}
+/* STCS arbitration is visible independently of the selected map layer. */
+.competition-card { margin: .6rem 0; padding: .65rem; border: 1px solid var(--border, #9daeb8); border-radius: .4rem; font-size: .85rem; overflow-wrap: anywhere; }
+.competition-card p { margin: .35rem 0; }
+.competition-card ol { padding-left: 1.4rem; margin-bottom: 0; }
+.competition-active { font-weight: 700; color: var(--accent, #008b9e); }
+.maneuver-panel { margin-top: 1rem; padding: .75rem; border: 1px dashed #ce8a2e; border-radius: .4rem; overflow-wrap: anywhere; }
+.maneuver-panel p { font-size: .85rem; margin: .4rem 0; }
+.maneuver-panel ol { padding-left: 1.2rem; }
+.maneuver-intent-path { fill: none; stroke: #cc862b; stroke-width: 2.5px; stroke-dasharray: 8 6; vector-effect: non-scaling-stroke; opacity: .85; }
+.maneuver-intent-arrow { fill: none; stroke: #cc862b; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.maneuver-reversal-marker circle { fill: var(--panel, #14212b); stroke: #cc862b; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.maneuver-reversal-marker text { fill: #cc862b; font-weight: bold; }

@@ -78,7 +78,7 @@
  function infrastructureVisible(type){return ui.layerInfrastructure.checked&&(!infrastructureTypes[type]||ui[infrastructureTypes[type]].checked);}
  function applyLayers(){
   for(const e of document.querySelectorAll('[data-infrastructure-type]'))e.style.display=infrastructureVisible(e.dataset.infrastructureType)?'':'none';
-  for(const id of ['nodeLayer','labelLayer','switchLayer'])document.getElementById(id).style.display=ui.layerInfrastructure.checked?'':'none';
+  for(const id of ['edgeLayer','nodeLayer','labelLayer','switchLayer','infrastructureSelectionLayer'])document.getElementById(id).style.display=ui.layerInfrastructure.checked?'':'none';
   deviceLayer.style.display=ui.layerSal.checked?'':'none';routeLayer.style.display=ui.layerRoutes.checked?'':'none';previewLayer.style.display=ui.layerRoutes.checked?'':'none';legend.hidden=!ui.layerRoutes.checked;
   for(const id of ['trainLayer','authorityLayer'])document.getElementById(id).style.display=ui.layerLive.checked?'':'none';
   for(const edge of document.querySelectorAll('#edgeLayer .rail-edge')){if(!ui.layerLive.checked)edge.style.setProperty('stroke',edge.getAttribute('stroke'),'important');else edge.style.removeProperty('stroke');}

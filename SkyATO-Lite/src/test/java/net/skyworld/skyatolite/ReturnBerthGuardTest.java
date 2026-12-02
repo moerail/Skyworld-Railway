@@ -40,6 +40,15 @@ public final class ReturnBerthGuardTest {
         assert state.step(grown,false,7000,2000,()->{},heartbeat)==ReturnBerthGuard.Action.HOLD;
         assert state.step(grown,false,10000,2000,()->{},heartbeat)==ReturnBerthGuard.Action.HOLD:"Never replace return target while moving";
         assert state.step(grown,true,10100,2000,()->{},heartbeat)==ReturnBerthGuard.Action.REPLAN;
+        // A valid, unchanged return path must remain continuous: regular berth
+        // checks do not issue stop intents, release MA or submit the route again.
+        var clear=new ReturnBerthGuard.State();int beforeBrakes=brakes[0],beforeRenewals=renewals[0];
+        for(now[0]=11000;now[0]<21000;now[0]+=100){
+            assert clear.step(new ReturnBerthGuard.Check(ReturnBerthGuard.Kind.VALID,""),false,now[0],2000,()->brakes[0]++,heartbeat)==ReturnBerthGuard.Action.PROCEED;
+            maintain.invoke(null,job,auth,g,now[0],List.of("am"));
+            assert now[0]<expiry[0];
+        }
+        assert brakes[0]==beforeBrakes&&renewals[0]>beforeRenewals&&job.authoritySession.active():"Clear return keeps its accepted path/MA heartbeat without extra stops";
         System.out.println("PASS unchanged points/berths, true space versus body uncertainty, stop/recheck decisions and actual silent MA renewal beyond TTL");
     }
 }

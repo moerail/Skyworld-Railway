@@ -14,11 +14,20 @@ public interface OperatingNetworkService {
         public Route {if(!Set.of("DRAFT","VALIDATED","PUBLISHED").contains(status))throw new IllegalArgumentException("Route status");segments=List.copyOf(segments);stops=List.copyOf(stops);}
     }
     record Train(UUID id,String name,String home,String line,String status,String phase,String reason,String berth,
-            Position position,long observedAtMillis,boolean fresh,long routeVersion,Position stoppingCenter,Double stoppingOffsetBlocks) {
+            Position position,long observedAtMillis,boolean fresh,long routeVersion,Position stoppingCenter,Double stoppingOffsetBlocks,ManeuverIntent intention) {
+        public Train(UUID id,String name,String home,String line,String status,String phase,String reason,String berth,Position position,long observedAtMillis,boolean fresh,long routeVersion,Position stoppingCenter,Double stoppingOffsetBlocks){this(id,name,home,line,status,phase,reason,berth,position,observedAtMillis,fresh,routeVersion,stoppingCenter,stoppingOffsetBlocks,null);}
         public Train(UUID id,String name,String home,String line,String status,String phase,String reason,String berth,Position position,long observedAtMillis,boolean fresh,long routeVersion){this(id,name,home,line,status,phase,reason,berth,position,observedAtMillis,fresh,routeVersion,null,null);}
         public Train(UUID id,String name,String home,String line,String status,String phase,String reason,String berth,Position position,long observedAtMillis,boolean fresh){
             this(id,name,home,line,status,phase,reason,berth,position,observedAtMillis,fresh,0);
         }
+    }
+    /** Advisory only; no MA, point command or permission to reverse. Coordinates are graph-derived. */
+    record ManeuverLeg(int number,boolean reverseBefore,Position reversalAt,Position stop,List<Segment> segments){
+        public ManeuverLeg {segments=List.copyOf(segments);}
+    }
+    record ManeuverIntent(long graphRevision,long observedAtMillis,String phase,String reason,int currentLeg,int totalLegs,
+            int remainingReversals,double clearanceBlocks,boolean planningOnly,List<ManeuverLeg> legs){
+        public ManeuverIntent {legs=List.copyOf(legs);if(!planningOnly)throw new IllegalArgumentException("Intent is not a movement authority");}
     }
     /** Resolved graph coordinates in metres; dimensions/tolerance in Minecraft blocks (not wire encodings). */
     record ParkingGeometry(int Q_TP_Alignment,double D_Location,double Q_Stop_Location_Tolerance,

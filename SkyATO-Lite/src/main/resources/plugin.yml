@@ -1,5 +1,5 @@
 name: SkyATO-Lite
-version: 0.8.0
+version: 0.9.9
 main: net.skyworld.skyatolite.SkyATOLitePlugin
 api-version: '1.13'
 folia-supported: true
@@ -13,7 +13,7 @@ commands:
     usage: /sal help
 permissions:
   skyatolite.driver:
-    description: Release parked standby trains and confirm depot handover while driving.
+    description: Inspect nearby SAL signs, release parked standby trains and confirm depot handover while driving.
     default: true
   skyatolite.admin:
     default: op

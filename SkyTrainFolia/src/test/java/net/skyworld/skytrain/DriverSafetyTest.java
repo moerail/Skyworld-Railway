@@ -36,13 +36,14 @@ public final class DriverSafetyTest {
             handedOver.activeAtpLimitMps = 20.; handedOver.activeAtpBrakeLevel = 7;
             handedOver.seedCurrentSpeed(.4);
             DriverSafety.revokeAuthority(handedOver);
-            assert handedOver.operatingMode == OperatingMode.SB : "Driver loss must reset " + previous;
+            var expected=previous==OperatingMode.TR||previous==OperatingMode.PT?previous:OperatingMode.SB;
+            assert handedOver.operatingMode == expected : "Driver loss must preserve Trip but drop running mode " + previous;
             assert handedOver.activeAtp.remainingMeters() == null : "Old MA must not survive driver loss";
             assert handedOver.activeAtpLimitMps == null && handedOver.activeAtpBrakeLevel == 0;
             assert handedOver.driverEmergencyHold && handedOver.emergencyBrake && handedOver.powerNotch == 0;
             assert handedOver.currentSpeed() == .4 : "Returning to SB must still brake through physics";
             DriverSafety.revokeAuthority(handedOver);
-            assert handedOver.operatingMode == OperatingMode.SB : "Repeated driver loss is harmless";
+            assert handedOver.operatingMode == expected : "Repeated driver loss is harmless";
         }
         var train = new Train(UUID.randomUUID(), "driver-loss", .4, 1, 1.1);
         train.seedCurrentSpeed(.4); train.powerNotch = 4; train.brakeNotch = 0;

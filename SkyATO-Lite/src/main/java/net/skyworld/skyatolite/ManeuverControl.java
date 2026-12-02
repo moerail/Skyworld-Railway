@@ -4,14 +4,22 @@ import java.util.function.*;
 import net.skyworld.sta.api.v8.*;
 /** Stopped transfer between directed legs; only STCS releases authority and STA reverses. */
 final class ManeuverControl {
+    static String blocked(AutomaticTrainService.View v,long now){
+        if(v==null)return "缺少车辆观测";
+        if(now<v.observedAt())return "车辆观测晚于检查时刻：observed="+v.observedAt()+" check="+now;
+        if(now-v.observedAt()>1000)return "车辆观测已过期：age="+(now-v.observedAt())+"ms";
+        if(!v.bodyKnown())return "整列车身观测未确认：samples="+v.body().size()+" members="+v.members().size();
+        if(!Double.isFinite(v.speedBlocksPerTick())||v.speedBlocksPerTick()>.001)return "列车尚未停稳：speed="+v.speedBlocksPerTick()+"格/tick";
+        if(v.integrityHeld())return "TIMS保持："+v.integrityReason();
+        if(!v.integrity().equals("COMPLETE"))return "TIMS未完整："+v.integrity()+" / "+v.integrityReason();
+        if(Set.of("TR","PT").contains(v.mode()))return "ATP保护保持："+v.mode();
+        return "";
+    }
     static boolean step(SkyATOLitePlugin.Job j,AutomaticTrainService.View v,AutomaticTrainService trains,
             AutomaticAuthorityService authority,long now,Predicate<AutomaticTrainService.View> ready,Runnable install,Runnable brake){
         if(j.journey==null||!Set.of("PICKUP_RELEASE","RETURN_RELEASE","PICKUP_REVERSING","RETURN_REVERSING").contains(j.phase))return false;
         brake.run();
-        if(now<v.observedAt()||now-v.observedAt()>1000||!v.bodyKnown()||v.integrityHeld()||!v.integrity().equals("COMPLETE")
-                ||!Double.isFinite(v.speedBlocksPerTick())||v.speedBlocksPerTick()>.001||Set.of("TR","PT").contains(v.mode())){
-            j.reason="折返等待停稳、完整车身和保护状态确认";return true;
-        }
+        String block=blocked(v,now);if(!block.isEmpty()){j.reason="折返等待："+block;return true;}
         if(j.phase.endsWith("REVERSING")){
             if(v.status().equals("REVERSED")&&v.observedAt()>=j.reverseSentAt){
                 try{install.run();return true;}catch(IllegalArgumentException ex){j.reason="换向后定位等待复核："+ex.getMessage();}

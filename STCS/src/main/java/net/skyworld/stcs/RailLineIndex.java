@@ -105,7 +105,7 @@ final class RailLineIndex {
     private boolean retainedCoverage(Issue issue) {
         // A temporarily unloaded scan does not invalidate retained topology for static mileage.
         // This does not confirm physical switch state or remove MA coverage issues.
-        if (!Set.of("chunk_not_loaded", "world_not_loaded").contains(issue.reason())) return false;
+        if (!GraphIncremental.incomplete(issue)) return false;
         Set<String> ports = new HashSet<>();
         for (Edge edge : outgoing.getOrDefault(issue.source(), List.of())) ports.add(edge.sourcePort());
         if (issue.sourcePort() != null && !issue.sourcePort().equalsIgnoreCase("none")) {

@@ -14,6 +14,7 @@ final class DepotHandover {
     }
     private final java.security.SecureRandom random=new java.security.SecureRandom();
     private final Map<UUID,Offer> offers=new HashMap<>();
+    private final Map<UUID,String> invalidations=new LinkedHashMap<>();
     static boolean ready(View v,ParkingTarget target,long now) {
         return reason(v,target,now).isEmpty();
     }
@@ -30,9 +31,18 @@ final class DepotHandover {
     private void issue(Offer offer,long now){
         String code;boolean duplicate;do{code=Integer.toString(100000+random.nextInt(900000));duplicate=false;for(var other:offers.values())if(code.equals(other.token)){duplicate=true;break;}}while(duplicate);
         offer.token=code;offer.offeredAt=now;offer.confirmedAt=-1;offer.deliveredToken=null;offer.lastAttempt=-1;
+        invalidations.remove(offer.driver.train());
+    }
+    void uncertain(ManualDriver driver,View v,long now){
+        var old=offers.get(driver.train());if(old==null)return;
+        if(!old.driver.equals(driver)){forget(driver.train(),"驾驶会话／租约已变化，请重新获取确认码");return;}
+        if(v==null||now<v.observedAt()||now-v.observedAt()>1000)return;
+        if(Double.isFinite(v.speedBlocksPerTick())&&v.speedBlocksPerTick()>.001){forget(driver.train(),"检测到列车移动，原确认码已取消");return;}
+        if(Set.of("TR","PT").contains(v.mode())||v.owner()!=null){forget(driver.train(),"保护状态或控制权已变化，原确认码已取消");return;}
+        if(v.bodyKnown()&&!old.target.contains(v))forget(driver.train(),"已确认车身离开原停车范围，原确认码已取消");
     }
     Offer observe(ManualDriver driver,View v,ParkingTarget target,long now) {
-        if(!ready(v,target,now)){offers.remove(driver.train());return null;}
+        if(!ready(v,target,now)){uncertain(driver,v,now);return null;}
         var old=offers.get(driver.train());
         if(old==null||!old.driver.equals(driver)||!old.target.berth().equals(target.berth())||!old.target.contains(v)) {
             old=new Offer(driver,target,now);offers.put(driver.train(),old);
@@ -50,22 +60,40 @@ final class DepotHandover {
     }
     Offer confirm(UUID train,UUID driver,UUID lease,String token,long now) {
         var offer=offers.get(train);
-        if(offer==null||offer.token==null||!offer.token.equals(token)||!offer.driver.driver().equals(driver)
-            ||!offer.driver.lease().equals(lease)||now<offer.offeredAt||now-offer.offeredAt>CONFIRM_MILLIS)
-            throw new IllegalArgumentException("确认已失效，请在库位重新停稳后确认");
+        if(offer==null||offer.token==null)throw new IllegalArgumentException(invalidations.getOrDefault(train,"暂无有效确认申请，请 /sal handover 获取新码"));
+        if(!offer.token.equals(token))throw new IllegalArgumentException("确认码已被新码替换，请使用最新提示或 /sal handover 获取新码");
+        if(!offer.driver.driver().equals(driver)||!offer.driver.lease().equals(lease))throw new IllegalArgumentException("驾驶会话／租约已变化，请重新获取确认码");
+        if(now<offer.offeredAt)throw new IllegalArgumentException("确认时间尚未同步，请稍后重试当前确认码");
+        if(now-offer.offeredAt>CONFIRM_MILLIS)throw new IllegalArgumentException("确认码已超过30秒，请 /sal handover 获取新码");
         offer.confirmedAt=now;return offer;
     }
     Offer release(ManualRelease receipt,long now) {
-        var offer=offers.remove(receipt.train());
-        return offer!=null&&offer.confirmedAt>=0&&offer.driver.driver().equals(receipt.driver())
+        var offer=offers.get(receipt.train());
+        boolean matches=offer!=null&&offer.confirmedAt>=0&&offer.driver.driver().equals(receipt.driver())
             &&offer.driver.lease().equals(receipt.lease())&&receipt.releasedAt()>=offer.confirmedAt
             &&receipt.releasedAt()-offer.confirmedAt<=CONFIRM_MILLIS&&now>=receipt.releasedAt()
-            &&now-receipt.releasedAt()<=1500?offer:null;
+            &&now-receipt.releasedAt()<=1500;
+        if(!matches)return null;
+        offers.remove(receipt.train(),offer);return offer;
     }
-    void retain(Set<UUID> present){offers.keySet().retainAll(present);}
+    // Driver and receipt collections are separate snapshots. Absence can be the
+    // interval between explicit release and the next receipt poll, not revocation.
+    void retain(Set<UUID> present,long now){for(var e:List.copyOf(offers.entrySet()))if(!present.contains(e.getKey())){
+        var o=e.getValue();boolean expired=o.confirmedAt>=0?now-o.confirmedAt>CONFIRM_MILLIS+1500:o.token==null||now-o.offeredAt>CONFIRM_MILLIS;
+        if(expired)forget(e.getKey(),"确认申请已过期或未完成停稳计时，请 /sal handover 获取新码");
+    }}
+    boolean confirmed(UUID train){var offer=offers.get(train);return offer!=null&&offer.confirmedAt>=0;}
+    boolean expects(ManualRelease receipt){var offer=offers.get(receipt.train());return offer!=null&&offer.confirmedAt>=0
+        &&offer.driver.driver().equals(receipt.driver())&&offer.driver.lease().equals(receipt.lease())&&receipt.releasedAt()>=offer.confirmedAt;}
     boolean current(Offer offer){return offers.get(offer.driver.train())==offer&&offer.confirmedAt<0;}
     boolean deliverable(Offer offer,String token,long now){return current(offer)&&Objects.equals(token,offer.token)
         &&!Objects.equals(token,offer.deliveredToken)&&now>=offer.offeredAt&&now-offer.offeredAt<=CONFIRM_MILLIS;}
     void delivered(Offer offer,String token){if(current(offer)&&Objects.equals(offer.token,token))offer.deliveredToken=token;}
-    void forget(UUID train){offers.remove(train);}
+    Offer pending(UUID train){return offers.get(train);}
+    String status(UUID train,long now){var o=offers.get(train);if(o==null)return invalidations.getOrDefault(train,"无当前申请");
+        if(o.confirmedAt>=0)return "已确认，等待显式释放回执；操作剩余 "+Math.max(0,(CONFIRM_MILLIS-now+o.confirmedAt)/1000)+" 秒";
+        return o.token==null?"连续停稳计时中":"已显示确认码，等待点击确认；剩余 "+Math.max(0,(CONFIRM_MILLIS-now+o.offeredAt)/1000)+" 秒（点击时仍复核本车状态）";
+    }
+    void forget(UUID train){forget(train,"确认申请已取消，请 /sal handover 获取新码");}
+    void forget(UUID train,String reason){offers.remove(train);invalidations.put(train,reason);if(invalidations.size()>256)invalidations.remove(invalidations.keySet().iterator().next());}
 }

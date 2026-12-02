@@ -140,7 +140,7 @@ final class DepotLayout {
         Topology.Plan best=null;
         for(var e:g.edges.values()){
             var at=Topology.project(e,rear,0,0,0);if(at.error()>=.65)continue;
-            try{var path=g.shortest(at,Topology.Target.pos(front));if(path.length()*g.scale<=maximum&&(best==null||path.length()<best.length()))best=path;}catch(IllegalArgumentException ignored){}
+            try{var path=g.shortest(at,Topology.Target.pos(front),p->true,maximum/g.scale,Long.MAX_VALUE);if(best==null||path.length()<best.length())best=path;}catch(IllegalArgumentException ignored){}
         }
         if(best==null)throw new IllegalArgumentException("Body path unknown");return best;
     }

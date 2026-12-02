@@ -23,12 +23,17 @@ public final class SuiteCommandUiTest {
                 for (int page=1; page<=SuiteCommandUi.pageCount(root); page++) {
                     List<String> lines=SuiteCommandUi.helpLines(root,lang,page);
                     assert lines.size()>=4 && lines.size()<=11;
+                    assert lines.getLast().contains(SuiteCommandUi.SOURCE_URL):"Every help page offers the corresponding source";
                     assert lines.stream().noneMatch(String::isBlank);
                     all.addAll(lines);
                 }
                 assert all.stream().anyMatch(s -> s.contains("version"));
                 if (root.equals("st")) assert all.stream().anyMatch(s -> s.contains("syncstatus"));
                 if (root.equals("stcs")) assert all.stream().anyMatch(s -> s.contains("ma fs|release"));
+                if (root.equals("stcs")) {
+                    assert all.stream().anyMatch(s -> s.contains("/stcs admin active true|false") && s.contains("enforce"));
+                    assert all.stream().noneMatch(s -> s.contains("/stcs admin enforce true|false"));
+                }
             }
         }
         assert SuiteCommandUi.normalize("jp").equals("ja");
@@ -80,7 +85,7 @@ public final class SuiteCommandUiTest {
             SuiteCommandUi.handle(plugin,sender,"stcs",new String[]{"version",lang});
             assert output.stream().allMatch(line -> line.startsWith("§e[STCS] §f"));
             assert output.stream().anyMatch(line -> line.contains("SkyATO-Lite"));
-            assert output.stream().anyMatch(line -> line.contains("STA: v1–v10") && line.contains("FS") && line.contains("ATP") && line.contains("MA"));
+            assert output.stream().anyMatch(line -> line.contains("STA: v1–v11") && line.contains("FS") && line.contains("ATP") && line.contains("MA"));
             assert output.stream().noneMatch(line -> line.contains("ATP 不动作") || line.contains("no ATP intervention"));
         }
         System.out.println("PASS five-language pages, live metadata, optional plugins, language preference/override and completion");

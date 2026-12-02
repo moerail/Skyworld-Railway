@@ -1,0 +1,276 @@
+# Experimental onboard display only; no automatic traction or brake action.
+# Reload with /st reload after stopping all trains.
+automatic-driving:
+  # SAL/STA automatic cab handles. Reload with /st reload while trains are stopped.
+  # Missing or invalid values use defaults. Vehicle limits and ATP remain authoritative.
+  max-power-notch: 4
+  service-brake-notch: 6
+
+shadow-atp:
+  enabled: true
+  # Reserved activation gate. TRUE IS REJECTED until the FS execution chain exists.
+  enforcement-enabled: false
+  stop-margin-meters: 1.0
+  approach-distance-meters: 5.0
+  approach-speed-kmh: 5.0
+  reaction-seconds: 1.0
+  # Fraction of the selected vehicle profile's B7 deceleration; level-track model.
+  service-brake-factor: 0.8
+  warning:
+    # Continuous driver-only warning: enter at limit - enter-gap (km/h).
+    # Stop at/below limit - clear-gap, or below minimum-speed. No burst cooldown.
+    enter-gap-kmh: 15.0
+    clear-gap-kmh: 18.0
+    # At ATP limits <= 40 km/h (including SH), use the smaller gaps below.
+    # Example: limit 40 -> warn at 35, stop at/below 32 km/h.
+    # These are audio thresholds only; ATP braking/intervention is unchanged.
+    low-speed-limit-kmh: 40.0
+    low-speed-enter-gap-kmh: 5.0
+    low-speed-clear-gap-kmh: 8.0
+    minimum-speed-kmh: 0.5
+    # Overspeed takes priority. Enter ABOVE limit + margin; return to near-limit
+    # at/below limit - overspeed-clear-gap. Must be below BOTH warning clear gaps.
+    overspeed-enter-margin-kmh: 0.0
+    overspeed-clear-gap-kmh: 1.0
+    # Legacy cooldown-millis is ignored; warning melodies loop without gaps.
+
+# Manual trains only. Experimental, non-certified onboard ATP intervention presets.
+# The administrator must explicitly select the ACTIVE channel; this does not affect pseudo-ATO trains.
+active-atp:
+  profile: relaxed
+  profiles:
+    relaxed:
+      stop-margin-meters: 1.0
+      approach-distance-meters: 5.0
+      approach-speed-kmh: 5.0
+      reaction-seconds: 1.0
+      service-brake-factor: 0.8
+      overspeed-tolerance-kmh: 10.0
+      overspeed-grace-seconds: 10.0
+      service-to-emergency-seconds: 5.0
+    strict:
+      stop-margin-meters: 1.0
+      approach-distance-meters: 5.0
+      approach-speed-kmh: 5.0
+      reaction-seconds: 1.5
+      service-brake-factor: 0.7
+      overspeed-tolerance-kmh: 2.0
+      overspeed-grace-seconds: 1.0
+      service-to-emergency-seconds: 2.0
+
+# MA audio is driver-only. Reload with /st reload after stopping all trains.
+# Sound IDs are namespace:path; omitted namespace defaults to minecraft.
+# Custom resource-pack IDs are allowed; the client must have the sound installed.
+# volume: 0..4; pitch: 0.5..2; count: 1..16; interval-ticks: 1..200 (20 ticks/s).
+# Optional pitch-sequence replaces pitch. count repeats the whole sequence; max 64 notes.
+# near-limit/overspeed loop continuously while active; interval is between notes.
+# category: MASTER, MUSIC, RECORDS, WEATHER, BLOCKS, HOSTILE, NEUTRAL, PLAYERS, AMBIENT, VOICE.
+ma-sounds:
+  enabled: true
+  near-limit:
+    enabled: true
+    sound: minecraft:block.note_block.flute
+    category: MASTER
+    volume: 1.0
+    # Vanilla approximation of C5-G5, not a recording of a CTCS buzzer.
+    pitch: 0.7071068
+    pitch-sequence: [0.7071068, 1.0594631]
+    count: 6
+    interval-ticks: 5
+  overspeed:
+    enabled: true
+    sound: minecraft:block.note_block.bit
+    category: MASTER
+    volume: 1.0
+    pitch: 1.5
+    count: 1
+    interval-ticks: 3
+  # One-shot cues on ATP brake transitions in Enforced, manual trains only.
+  atp-service:
+    enabled: true
+    sound: minecraft:block.bell.use
+    category: MASTER
+    volume: 0.9
+    pitch: 1.3
+    count: 1
+    interval-ticks: 5
+  atp-emergency:
+    enabled: true
+    sound: minecraft:block.note_block.basedrum
+    category: MASTER
+    volume: 1.2
+    pitch: 0.8
+    count: 3
+    interval-ticks: 5
+  granted:
+    enabled: true
+    sound: minecraft:block.anvil.land
+    category: MASTER
+    volume: 1.0
+    pitch: 2.0
+    count: 2
+    interval-ticks: 5
+  changed:
+    enabled: true
+    sound: minecraft:block.anvil.land
+    category: MASTER
+    volume: 1.0
+    pitch: 2.0
+    count: 1
+    interval-ticks: 5
+  released:
+    enabled: true
+    sound: minecraft:block.iron_trapdoor.close
+    category: MASTER
+    volume: 0.6
+    pitch: 1.2
+    count: 1
+    interval-ticks: 5
+  shrinking:
+    enabled: true
+    sound: minecraft:block.note_block.bit
+    category: MASTER
+    volume: 1.0
+    pitch: 1.0
+    count: 3
+    interval-ticks: 5
+  low:
+    enabled: true
+    sound: minecraft:block.note_block.pling
+    category: MASTER
+    volume: 1.0
+    pitch: 1.0
+    count: 1
+    interval-ticks: 5
+settings:
+  config-version: 3
+  # vehicles/<id>.yml: crh380b, cr400bf, keikyu-n1000, minecraft-comfort
+  default-vehicle-profile: minecraft-comfort
+  # Minecraft's one-block ramp is much steeper than a real railway. Limit the
+  # equivalent grade used by force-mode vehicle profiles; distribute it over
+  # the actual cars on slopes. 0.04 means a 4% railway grade per sloped car.
+  max-effective-grade: 0.04
+  # Independent server ceiling (km/h). Existing train-specific caps remain in effect.
+  server-speed-limit-kmh: 420.0
+  tick-interval: 1
+  autosave-interval-ticks: 6000
+  default-speed: 0.35
+  # TrainCarts default limit for new trains, blocks per tick. /train property can override per train.
+  tc-default-max-speed: 0.4
+  max-speed-change-per-tick: 0.035
+  powered-rail-boost-speed: 0.60
+  unpowered-powered-rail-brake: true
+  empty-carts-slow-down: false
+  default-spacing: 1.10
+  force-tight-spacing: true
+  tight-spacing: 1.10
+  spacing-correction: 0.075
+  spacing-follow-correction: 0.35
+  minimum-follow-distance-ratio: 0.72
+  rail-bind-enabled: true
+  rail-bind-strength: 0.45
+  rail-bind-max-correction-per-tick: 0.035
+  rail-bind-teleport-distance: 0.55
+  track-coordinate-physics: true
+  train-physics-hard-lock: true
+  train-physics-position-correction: 0.75
+  train-physics-max-correction-per-tick: 0.20
+  train-physics-teleport-distance: 0.45
+  # Player-occupied carts always use smooth motion in hard-lock mode to keep the camera stable.
+  passenger-smoothing-enabled: true
+  passenger-position-correction: 0.30
+  passenger-max-correction-per-tick: 0.10
+  passenger-teleport-distance: 1.25
+  passenger-settle-distance: 0.04
+  passenger-vanilla-motion-factor: 0.75
+  # 1.4.0: value-only frames + per-connection bundles. Train/entity schedulers are unchanged.
+  # This adapter is validated for Shiroha/Folia 26.2. Changes require a full restart.
+  display-sync-enabled: true
+  display-sync-stale-ms: 500
+  display-sync-max-deviation: 8.0
+  # 1.4.1: ordinary movement within the already-owned region preserves the mount tree.
+  # Different regions/large relocations continue through the existing Folia fallback.
+  owned-region-movement-enabled: true
+  # Brief corner errors are corrected with velocity; sustained or large errors still recover.
+  passenger-recovery-guard-enabled: true
+  passenger-recovery-grace-ticks: 6
+  passenger-recovery-hard-distance: 4.0
+  # Broadcast the running sound from the active leader so nearby trackside players can hear the train.
+  trackside-running-sound-enabled: true
+  trackside-running-sound-interval-ticks: 16
+  trackside-running-sound-min-speed: 0.025
+  trackside-running-sound-volume: 0.85
+  # Absolute speed curve: silent below start, smoothly reaches the volume/pitch cap at full.
+  trackside-running-sound-start-kmh: 10.0
+  trackside-running-sound-full-kmh: 120.0
+  trackside-running-sound-min-pitch: 0.75
+  trackside-running-sound-max-pitch: 1.20
+  # Applies to manual and automatic handles. Partial brake release remains silent.
+  brake-sound-enabled: true
+  brake-sound-cooldown-ms: 300
+  brake-sound-apply-volume: 0.45
+  brake-sound-apply-pitch: 1.5
+  brake-sound-release-volume: 0.55
+  brake-sound-release-pitch: 0.7
+  # A stopped, unmanaged consist can be pushed as one unit when its pushable property is true.
+  player-push-impulse: 0.055
+  player-push-movement-bonus: 0.045
+  player-push-max-speed: 0.22
+  player-push-activation-speed: 0.035
+  player-push-deceleration-per-tick: 0.004
+  front-minecart-detection-enabled: true
+  front-minecart-detection-distance: 8.0
+  front-minecart-stop-distance: 1.65
+  front-minecart-lateral-distance: 1.15
+  coupled-hard-stop-ratio: 0.78
+  coupled-slow-ratio: 1.08
+  coupled-brake-speed-buffer: 0.015
+  reverse-settle-ticks: 16
+  reverse-max-brake-ticks: 60
+  reverse-release-speed: 0.025
+  scan-radius: 8.0
+  sign-cooldown-ms: 1000
+  reverse-sign-cooldown-ms: 3000
+  station-marker-rail-search-radius: 3.0
+  auto-link-enabled: true
+  auto-link-radius: 2.75
+  auto-link-delay-ticks: 2
+  auto-link-create-single-cart-trains: false
+  auto-link-max-carts-per-pass: 16
+  auto-arrange-enabled: true
+  auto-arrange-spacing: 1.10
+  # Keep a moving corridor loaded so managed trains can cross player-free chunks.
+  chunk-loading-enabled: true
+  chunk-loading-radius: 1
+  consist-label-visible-ticks: 120
+  sign-activation-radius: 6.0
+  switch-approach-distance: 4.0
+  switch-approach-lateral-distance: 1.10
+  switch-occupied-distance: 1.35
+  switch-release-distance: 2.25
+  cab-refresh-interval-ticks: 5
+  # Kuri-chan gives stationary manual drivers clickable, language-aware next-step hints.
+  driver-guide-enabled: true
+  driver-guide-repeat-seconds: 60
+  # Driver-only MA BossBar: full bar at this distance; text always shows actual metres.
+  # Display scale only, unrelated to MA allocation or ATP supervision.
+  cab-ma-bar-range-meters: 300.0
+  auto-train-name-prefix: "auto"
+  # Report measured edge positions to STCS.
+  stcs-telemetry-enabled: true
+  # Publish accumulated position and current speed to STCS (5 ticks = 0.25 seconds).
+  stcs-telemetry-publish-interval-ticks: 5
+  # Re-query the authoritative STCS RailGraph (100 ticks = 5 seconds).
+  # STF also reconciles immediately near an edge end and on start/stop/reverser changes.
+  stcs-telemetry-reconcile-interval-ticks: 100
+messages:
+  prefix: "&7[SkyTrain]&r "
+infrastructure:
+  # Distance from a marker sign to the rail it belongs to.
+  marker-rail-search-radius: 2.5
+  # Player distance for /st balise, /st origin, and /st end inspection.
+  inspection-radius: 2.0
+  # Internal STF distance conversion. Keep 1 block = 1 metre for normal maps.
+  blocks-per-meter: 1.0
+  # After this distance without another Balise, the train is outside the signal area.
+  balise-search-distance: 500.0

@@ -1,0 +1,37 @@
+flowchart TB
+    subgraph SERVER["Minecraft 服务端进程 · Shiroha / Folia"]
+        direction TB
+        STA["STA · SkyworldTrainAPI<br/>共享契约、类型化服务接口、遥测与事件规范"]
+        PCC["PCC · SkyPCC<br/>Web 工务与运营控制台"]
+        SAL["SAL · SkyATO-Lite<br/>运营计划、停站、回库、虚拟司机任务"]
+        STCS["STCS<br/>RailGraph、定位、占用、预约、MA 与道岔仲裁"]
+        STF["STF · SkyTrainFolia<br/>列车实体执行、手动驾驶、TIMS 与 ATP"]
+        MC["Minecraft 世界与运行时<br/>矿车实体、轨道方块、区块、玩家与牌子"]
+
+        STA -. 共享接口契约 .- PCC
+        STA -. 共享接口契约 .- SAL
+        STA -. 共享接口契约 .- STCS
+        STA -. 共享接口契约 .- STF
+        PCC <-->|运营计划编辑、任务状态与调度| SAL
+        PCC <-->|工务地图、许可状态与受控调度| STCS
+        STF -->|列车遥测| PCC
+        SAL <-->|路径和 MA 申请、续期 / 图、定位、占用与许可| STCS
+        SAL <-->|驾驶意图 / 车身与任务执行状态| STF
+        STCS <-->|MA、道岔指令 / 物理观测与执行回报| STF
+        STF <-->|实体移动、制动、换向、区块票据 / 实体观测| MC
+        MC -->|已加载轨道扫描、方块事件| STCS
+        SAL <-->|运营牌与玩家交互| MC
+    end
+
+    classDef contract fill:#eef2ff,stroke:#818cf8,color:#3730a3
+    classDef ui fill:#faf5ff,stroke:#a78bfa,color:#6b21a8
+    classDef operations fill:#eff6ff,stroke:#60a5fa,color:#1e40af
+    classDef signalling fill:#fffbeb,stroke:#d97706,color:#92400e
+    classDef execution fill:#f0fdfa,stroke:#14b8a6,color:#115e59
+    classDef world fill:#f1f5f9,stroke:#94a3b8,color:#1e293b
+    class STA contract
+    class PCC ui
+    class SAL operations
+    class STCS signalling
+    class STF execution
+    class MC world

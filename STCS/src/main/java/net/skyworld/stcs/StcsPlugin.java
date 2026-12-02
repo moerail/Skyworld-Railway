@@ -4,6 +4,7 @@ import net.skyworld.suite.SuiteCommandUi;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -190,6 +191,22 @@ public final class StcsPlugin extends JavaPlugin implements CommandExecutor, Tab
         if (SuiteCommandUi.handle(this, sender, "stcs", args)) return true;
         String sub = args.length == 0 ? "help" : args[0].toLowerCase(java.util.Locale.ROOT);
         switch (sub) {
+            case "automatic" -> {
+                if(!hasAdminPermission(sender)){send(sender,"&c需要 stcs.admin 权限");return true;}
+                if(shadow==null){send(sender,"&cUNAVAILABLE");return true;}
+                if(args.length>2){send(sender,"&e/stcs automatic [列车名或UUID]");return true;}
+                for(var line:shadow.automaticDiagnostics(args.length==2?args[1]:""))send(sender,"&e"+line);return true;
+            }
+            case "competition" -> {
+                if(!hasAdminPermission(sender)){send(sender,"&c需要 stcs.admin 权限");return true;}
+                if(shadow==null){send(sender,"&cUNAVAILABLE");return true;}
+                if(args.length==3&&args[1].equalsIgnoreCase("cancel")){
+                    try{send(sender,"&e"+shadow.cancelCompetition(java.util.UUID.fromString(args[2])));}catch(IllegalArgumentException ex){send(sender,"&c无效竞争组UUID");}return true;
+                }
+                if(shadow.competitionSnapshot().groups().isEmpty())send(sender,"&7当前无竞争组；可用 /stcs automatic <列车> 查路径、EoA、道岔锁与车身阻挡");
+                for(var g:shadow.competitionSnapshot().groups())send(sender,"&e"+g.id()+" "+g.phase()+" "+g.completed()+"/"+g.total()+" "+g.reason());
+                send(sender,"&7/stcs competition cancel <UUID> — 整组及迟到列车停稳且撤回许可后取消，保留占用");return true;
+            }
             case "integrity" -> {
                 if (!hasAdminPermission(sender)) { send(sender,"&c"+protectionText(sender,"protection.permission"));return true; }
                 if (args.length>2) { send(sender,"&e/stcs integrity [train-name|uuid]");return true; }
@@ -271,17 +288,16 @@ public final class StcsPlugin extends JavaPlugin implements CommandExecutor, Tab
                 }
                 if (args.length >= 2 && args[1].equalsIgnoreCase("clear")) {
                     if (!(sender instanceof org.bukkit.command.ConsoleCommandSender)) {
-                        send(sender, "&cConsole only: stcs ma clear <train-uuid> confirm. Verify all carts are gone first.");
+                        send(sender, "&cConsole only: stcs ma clear <train-name> confirm. Verify all carts are gone first.");
                         return true;
                     }
                     if (args.length != 4 || !args[3].equals("confirm")) {
-                        send(sender, "&cstcs ma clear <train-uuid> confirm: operator confirms physical track clearance; historical M1 ledger is retained.");
+                        send(sender, "&cstcs ma clear <train-name> confirm: operator confirms physical track clearance; historical M1 ledger is retained. UUID also accepted.");
                         return true;
                     }
                     java.util.UUID id;
-                    try { id = java.util.UUID.fromString(args[2]); }
-                    catch (IllegalArgumentException ex) { send(sender, "&cInvalid train UUID."); return true; }
-                    if (!id.toString().equalsIgnoreCase(args[2])) { send(sender, "&cUse the complete train UUID."); return true; }
+                    try { id = net.skyworld.suite.TrainCommandTargets.resolve(shadow==null?Map.of():shadow.diagnostics().trainNames(),args[2]); }
+                    catch (IllegalArgumentException ex) { send(sender, "&c"+ex.getMessage()); return true; }
                     getServer().getAsyncScheduler().runNow(this, task -> {
                         String result = shadow == null ? "UNAVAILABLE" : shadow.clearArchived(id, sender.getName());
                         getLogger().info("Shadow clearance " + id + ": " + result);
@@ -392,9 +408,9 @@ public final class StcsPlugin extends JavaPlugin implements CommandExecutor, Tab
                 try { target=UUID.fromString(args[2]); }
                 catch(IllegalArgumentException ex) {send(sender,"&c"+protectionText(sender,"ma.invalidTargetUuid"));return true;}
                 var data=shadow==null?null:shadow.diagnostics();
-                UUID train=data==null?null:data.trainNames().entrySet().stream()
-                        .filter(e -> e.getValue().equalsIgnoreCase(args[1]) || e.getKey().toString().equals(args[1]))
-                        .map(Map.Entry::getKey).findFirst().orElse(null);
+                UUID train;
+                try{train=net.skyworld.suite.TrainCommandTargets.resolve(data==null?Map.of():data.trainNames(),args[1]);}
+                catch(IllegalArgumentException ex){send(sender,"&c"+ex.getMessage());return true;}
                 if(train==null) {send(sender,"&c"+protectionText(sender,"ma.trainNotFound"));return true;}
                 Bukkit.getAsyncScheduler().runNow(this, task -> {
                     String result=shadow.approveSr(train,target,sender.getName());
@@ -519,6 +535,11 @@ public final class StcsPlugin extends JavaPlugin implements CommandExecutor, Tab
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if(hasAdminPermission(sender)&&((args.length==2&&Set.of("sr","automatic","occupancy","integrity").contains(args[0].toLowerCase(java.util.Locale.ROOT)))
+                ||(args.length==3&&args[0].equalsIgnoreCase("ma")&&args[1].equalsIgnoreCase("clear")&&sender instanceof org.bukkit.command.ConsoleCommandSender))){
+            var data=shadow==null?null:shadow.diagnostics();return net.skyworld.suite.TrainCommandTargets.complete(data==null?Map.of():data.trainNames(),args[args.length-1]);
+        }
+        if(args.length==2&&args[0].equalsIgnoreCase("competition")&&hasAdminPermission(sender))return List.of("cancel");
         if (args.length >= 2 && ("help".equalsIgnoreCase(args[0]) || "version".equalsIgnoreCase(args[0]))) return SuiteCommandUi.complete("stcs", args);
         if (args.length == 2 && args[0].equalsIgnoreCase("ma")) return (sender instanceof org.bukkit.command.ConsoleCommandSender
                 ? List.of("status", "clear", "reset-ledger")
@@ -550,7 +571,7 @@ public final class StcsPlugin extends JavaPlugin implements CommandExecutor, Tab
             return List.of();
         }
         String prefix = args[0].toLowerCase(java.util.Locale.ROOT);
-        return List.of("help", "version", "inspect", "status", "rebuild", "export", "switch", "admin", "occupancy", "ma", "sr", "integrity").stream()
+        return List.of("help", "version", "inspect", "status", "rebuild", "export", "switch", "admin", "occupancy", "ma", "sr", "integrity", "competition", "automatic").stream()
                 .filter(value -> value.startsWith(prefix)).toList();
     }
 

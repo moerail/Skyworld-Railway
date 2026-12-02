@@ -78,6 +78,8 @@ final class TrainPersistence {
                             train.reversed = section.getBoolean("reversed", false);
                             train.driveControlEnabled = section.getBoolean("drive-control-enabled", false);
                             train.protectionMode = ProtectionMode.restore(section.getString("protection-mode", "ACTIVE"));
+                            var savedMode=OperatingMode.restore(section.getString("operating-mode","SB"));
+                            train.operatingMode=savedMode==OperatingMode.TR||savedMode==OperatingMode.PT?savedMode:OperatingMode.SB;
                             train.manualTakeover = section.getBoolean("manual-takeover", train.driveControlEnabled);
                             train.manualReleaseConfirmed = section.getBoolean("manual-release-confirmed", !train.manualTakeover);
                             String lastDriver = section.getString("last-manual-driver", "");
@@ -95,6 +97,11 @@ final class TrainPersistence {
                             train.emergencyBrake = section.getBoolean("emergency-brake", false);
                             train.driverEmergencyHold = section.getBoolean("driver-emergency-hold", false);
                             train.pauseUntilMillis = 0L;
+                            if(section.getBoolean("gameplay-managed",false)) {
+                                train.moving=false;train.targetSpeed=0;train.powerNotch=0;train.brakeNotch=7;
+                                train.driveControlEnabled=false;train.protectionMode=ProtectionMode.ACTIVE;
+                                if(train.operatingMode!=OperatingMode.TR&&train.operatingMode!=OperatingMode.PT)train.operatingMode=OperatingMode.SB;
+                            }
                             if(ConductionMode.parse(section.getString("properties.conduction-mode","manual")).automatic()) {
                                 train.moving=false;train.powerNotch=0;train.brakeNotch=7;
                             }
@@ -124,6 +131,7 @@ final class TrainPersistence {
                                     !section.contains("tims.expected-members") || section.getBoolean("tims.brake-held",false),
                                     section.getString("tims.permanent-failure"),section.getString("tims.last-trip-reason"));
                             train.manifestReady=true;
+                            AutomaticRestartState.load(train,section);
                             train.cabAtRear=section.getBoolean("cab-at-rear",false);
                             if(section.contains("last-position.world")) {
                                 train.lastReportedPosition=new MemberSnapshot(id,section.getString("last-position.world"),
@@ -161,6 +169,7 @@ final class TrainPersistence {
             for (Train train : trains.values()) {
                 String path = "trains." + train.id();
                 config.set(path + ".name", train.name());
+                config.set(path + ".gameplay-managed", train.gameplayManaged);
                 config.set(path + ".moving", train.moving);
                 config.set(path + ".reversed", train.reversed);
                 config.set(path + ".drive-control-enabled", train.driveControlEnabled);
@@ -196,6 +205,8 @@ final class TrainPersistence {
                                 : null);
                 config.set(path + ".mileage.in-signal-range", mileage.inSignalRange());
                 config.set(path + ".members", train.members().stream().map(UUID::toString).toList());
+                config.set(path+".operating-mode",train.operatingMode.name());
+                AutomaticRestartState.save(train,config,path);
                 config.set(path+".tims.expected-members",train.tims.manifest().stream().map(UUID::toString).toList());
                 config.set(path+".tims.brake-held",train.tims.view(System.currentTimeMillis()).brakeHeld());
                 config.set(path+".tims.permanent-failure",train.tims.permanentFailure());

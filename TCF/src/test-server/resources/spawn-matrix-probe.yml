@@ -1,0 +1,6 @@
+name: TCFSpawnMatrixProbe
+version: 0.1.6
+main: net.skyworld.tcfprobe.TcfSpawnMatrixProbe
+api-version: '1.13'
+folia-supported: true
+depend: [SkyTrainFolia, TrainCartFolia]

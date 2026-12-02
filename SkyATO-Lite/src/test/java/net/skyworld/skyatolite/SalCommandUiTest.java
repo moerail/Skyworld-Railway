@@ -17,6 +17,7 @@ public final class SalCommandUiTest {
         SalCommandUi.send(sender,"§cInvalid route");
         assert output.getFirst().equals("§9[SkyATO-Lite] §r§f§cInvalid route");
         var driver = SalCommandUi.help(false);
+        assert driver.stream().anyMatch(s->s.contains(net.skyworld.suite.SuiteCommandUi.SOURCE_URL));
         assert driver.stream().anyMatch(s -> s.contains("/sal release"));
         assert driver.stream().noneMatch(s -> s.contains("/sal awake") || s.contains("/sal route"));
         var admin = SalCommandUi.help(true);

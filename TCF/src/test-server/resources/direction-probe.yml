@@ -1,0 +1,6 @@
+name: TCFDirectionProbe
+version: 0.1.2
+main: net.skyworld.tcfprobe.TcfDirectionProbe
+api-version: '1.13'
+folia-supported: true
+depend: [SkyTrainFolia, TrainCartFolia]

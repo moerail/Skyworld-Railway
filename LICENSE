@@ -1,0 +1,18 @@
+SkyRail Suite — component-specific licensing
+
+Copyright (c) 2026 Skyworld Minecraft Server & SkyRail Suite Contributors & Moerail/Saionji_Rin
+
+MIT: SkyTrainFolia (STF), SkyworldTrainAPI (STA), Common/shared,
+shared build/package tools and project documentation. The existing
+SkyTrainFolia-TC and TCF compatibility previews remain MIT.
+See Common/LICENSE and the MIT modules' LICENSE files.
+
+GNU Affero General Public License version 3 only (AGPL-3.0-only):
+STCS, SkyATO-Lite (SAL), SkyPCC, including their component-specific
+source code, scripts, tests and web assets except separately licensed artwork.
+See each component's LICENSE-AGPL and NOTICE.txt.
+
+These are distinct licenses for distinct components, not a choice to license
+the entire suite under MIT. Existing third-party licenses and notices remain
+in effect. Older releases already distributed under MIT retain those grants.
+See LICENSES.md for scope, source availability and artwork exclusions.

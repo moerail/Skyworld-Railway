@@ -10,7 +10,7 @@ public final class ManualOverrideFlowTest {
         var j=new SkyATOLitePlugin.Job();j.train=UUID.randomUUID();j.owner=UUID.randomUUID();j.overrideAdmin=UUID.randomUUID();j.line="L";j.phase="OVERRIDE_STOP";
         var events=new ArrayList<String>();var reply=new CompletableFuture<String>();
         var service=(AutomaticTrainService)Proxy.newProxyInstance(AutomaticTrainService.class.getClassLoader(),new Class<?>[]{AutomaticTrainService.class},(p,m,a)->{
-            if(m.getName().equals("intent")){var intent=(AutomaticTrainService.Intent)a[1];assert intent.remainingBlocks()==0&&intent.cruiseBlocksPerTick()==0;return true;}
+            if(m.getName().equals("intent")){var intent=(AutomaticTrainService.Intent)a[1];assert intent.brakeOnly()&&!intent.stopAtTarget();return true;}
             if(m.getName().equals("handoffToManual")){events.add("HANDOFF");assert a[0].equals(AtoProtocol.Packet.RELEASE.header());return "RELEASING";}
             throw new AssertionError("Unexpected physical/safety action: "+m.getName());
         });

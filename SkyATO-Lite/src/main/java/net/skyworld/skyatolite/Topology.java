@@ -148,15 +148,20 @@ final class Topology {
     Plan shortest(Location start,Target target,java.util.function.Predicate<Part> available) {
         return shortest(start,target,available,false);
     }
+    Plan shortest(Location start,Target target,java.util.function.Predicate<Part> available,double maximum,long deadline){return shortest(start,target,available,false,maximum,deadline);}
     private Plan shortest(Location start,Target target,java.util.function.Predicate<Part> available,boolean positive) {
+        return shortest(start,target,available,positive,Double.POSITIVE_INFINITY,Long.MAX_VALUE);
+    }
+    private Plan shortest(Location start,Target target,java.util.function.Predicate<Part> available,boolean positive,double maximum,long deadline) {
         record Walk(Edge edge,double from,double cost,List<Part> prefix) {}
         var queue=new PriorityQueue<Walk>(Comparator.comparingDouble(Walk::cost).thenComparing(w->w.edge().id()).thenComparingDouble(Walk::from)
             .thenComparing(w->w.prefix().stream().map(p->p.edge().id()).collect(java.util.stream.Collectors.joining("\n"))));
         queue.add(new Walk(start.edge(),start.offset(),0,List.of()));
         var best=new HashMap<String,Double>();Plan answer=null;int budget=0;
         while(!queue.isEmpty()) {
+            if(Thread.currentThread().isInterrupted()||System.nanoTime()>=deadline)throw new IllegalArgumentException("路径搜索预算已到");
             if(++budget>4096)throw new IllegalArgumentException("路径搜索超限，请增加中间绑定");
-            var walk=queue.remove();if(answer!=null&&walk.cost()>answer.length()+1e-6)break;
+            var walk=queue.remove();if(walk.cost()>maximum||answer!=null&&walk.cost()>answer.length()+1e-6)break;
             String key=walk.edge().id()+":"+walk.from();
             double end=-1;
             if(target.node()!=null&&walk.edge().to().equals(target.node()))end=walk.edge().distanceMeters();
@@ -164,7 +169,7 @@ final class Topology {
             if(target.position()!=null) {var p=project(walk.edge(),target.position(),0,0,0);if(p.error()<.8&&p.offset()>=walk.from()-.001)end=p.offset();}
             // A repeated stop must travel a real loop, not succeed on a zero-length
             // projection. Evaluate a returning start state before pruning its cost.
-            if(end>=walk.from()&&(!positive||walk.cost()+end-walk.from()>.001)&&available.test(new Part(walk.edge(),walk.from(),end))) {
+            if(end>=walk.from()&&walk.cost()+end-walk.from()<=maximum&&(!positive||walk.cost()+end-walk.from()>.001)&&available.test(new Part(walk.edge(),walk.from(),end))) {
                 var parts=new ArrayList<>(walk.prefix());parts.add(new Part(walk.edge(),walk.from(),end));
                 var candidate=new Plan(parts,walk.cost()+end-walk.from(),scale,revision);
                 if(answer==null||candidate.length()<answer.length())answer=candidate;

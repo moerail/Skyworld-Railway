@@ -1,0 +1,19 @@
+name: TrainCartFolia
+version: B5.1.12TC.2-TCF0.1.6
+main: net.skyworld.tcf.TcfPlugin
+api-version: '1.13'
+folia-supported: true
+author: SkyWorld
+depend: [SkyTrainFolia]
+softdepend: [STCS, SkyATO-Lite]
+description: TrainCarts-style railway gameplay on the STF Folia engine, Baseline 5.1.11.
+commands:
+  train:
+    aliases: [tcf]
+    description: TrainCartFolia railway gameplay.
+    usage: /train help
+permissions:
+  tcf.admin:
+    default: op
+  tcf.build:
+    default: op

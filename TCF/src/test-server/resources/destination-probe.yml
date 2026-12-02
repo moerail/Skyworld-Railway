@@ -1,0 +1,6 @@
+name: TCFDestinationProbe
+version: 0.1.4
+main: net.skyworld.tcfprobe.TcfDestinationProbe
+api-version: '1.13'
+folia-supported: true
+depend: [SkyTrainFolia, TrainCartFolia]

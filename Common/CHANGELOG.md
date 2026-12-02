@@ -1,3 +1,112 @@
+## 2026-12-02 — component licenses and consolidated GitHub release
+
+STF 5.1.17 and STA 2.10.4 use MIT with updated project/third-party notices. STCS 4.4.6, SAL 0.9.9 and SkyPCC 2.7.3 use AGPL-3.0-only; complete GNU license texts are distributed in their module directories and JARs. MIT shared helpers and independent artwork retain their own notices. In-game help/version output and SkyPCC expose the corresponding-source link. Source and full-release packages include all component licenses and architecture assets. Earlier MIT releases retain their original grants. This consolidated release also includes all fixes documented below. See [license scope](../LICENSES.md).
+
+## 2026-12-02 — STCS 4.4.5: quiet unloaded-path scan diagnostics
+
+Expected `chunk_not_loaded` scan boundaries now log at FINE rather than WARNING, including no-op RailGraph reviews. Other new routing problems still warn, even when mixed with unloaded paths. Diagnostics, unknown-connection blocking, graph revisions and retained edges are unchanged; no configuration change is needed.
+
+## 2026-12-02 — STF 5.1.16: P1 launch from standstill
+
+Preserve positive low-speed integration results through physical movement instead of rounding every frame below the standstill tolerance back to zero. Rail stepping and member actuation accept sub-tolerance positive movement, including weak custom notches. Resistance/braking still determines real zero speed; no minimum launch speed or extra force is injected. Real movement fences and the standstill gates for modes, handover and reversing remain unchanged. Includes physical P1 launch regression across bundled profiles, both physics models, forward/reverse and multiple tick intervals. The isolated TC branch is unchanged.
+
+## 2026-12-02 — STF 5.1.15: moving chunk prefetch no longer stops ready trains
+
+Separate the background prefetch halo from the chunks required by current member observations, pending movement targets and the next possible physical frame. Crossing a chunk boundary no longer applies `CHUNKS_LOADING` merely because newly added outer chunks are awaiting asynchronous ticket receipts. This applies to manual P/N and the shared automatic motion path. Required chunks still need region-owned ticket confirmation; unreadable rails, EoA, points, TIMS and ATP remain hard boundaries. A retained P handle resumes automatically after a real chunk wait. No configuration or protocol change; the isolated TC branch is unchanged.
+
+## 2026-12-01 — STCS 4.4.4 / STF 5.1.14: canonical active command
+
+Use `/stcs admin active true|false`. The case-insensitive `enforce` spelling remains a compatibility alias and normalises to the same `active` action. Tab completion recommends only the canonical spelling, but offers boolean completion for an explicitly typed legacy alias. Five-language help/error guidance and current manuals use `active`; historical release/baseline documents remain unchanged. Both spellings preserve existing transition, standstill and protection guards; the persisted enum stays `ACTIVE`. Update standard STF and STCS together; no protocol or configuration migration, and no isolated TC source change.
+
+## 2026-11-30 — STCS 4.4.3 / STF 5.1.13 / SAL 0.9.8
+
+Confirmed rail review requires two matching region-owned observations two ticks apart; unloading and unsettled shapes produce no fault/repair evidence. A scan finding a route no longer clears a review-confirmed fault. Published topology revisions count actual changes independently of scan cancellation tokens. STF bridges an already accepted, fresh, still-published MA only with STCS proof that every MA edge is unchanged, retaining identity and consumed distance. Missing grants, real route faults and unavailable proof remain protective stops. Includes autonomous transient TIMS acknowledgement/release polling and per-incident SAL retry budgets. Update standard STF and STCS together; isolated TC sources are unchanged. [Rules](doc/SCOPED-GRAPH-UPDATES.md).
+
+## 2026-11-29 — TCF 0.1.6 / STF 5.1.12TC.2 native operating signs
+
+**[修正 · STCS4.4.2 · 2026-11-29]** 扫描仅访问已加载区块，未加载或距离上限保留旧连接并记录独立诊断；诊断变化不提升拓扑版本。图更新按完整路径依赖处理，保留无关列车的MA需求、预约与方向；实际断轨、受影响路径和保护条件仍生效。 [Details / 详细规则](doc/SCOPED-GRAPH-UPDATES.md)
+
+对照本地 TC 源码修正整列中心站停与偏移、红石发车和断电取消、route 等待、原生 launch 曲线与能量、spawn 编组位置与定时器、目的地游标、属性别名、广播及清客。独立 TC 分支增加对应物理接口；26.2/26.3 各 30 项检查及 26.3 实车回归通过。详见 [运行牌对照](../TCF/SIGN_COMPATIBILITY.md) 与 [验证](../TCF/VALIDATION.md)。
+
+## 2026-11-28 — SAL 0.9.2 stable displayed handover consent
+
+**[修正／新增 · 2026-11-29 · STA2.10.3 / STF5.1.10 / SAL0.9.7]** 正常等待按配置曲线制动，保留原停车边界；硬停同步内部速度与旧运动目标，各成员回报真实零速。回库在路径有效、MA及资源允许时连续运行并静默续租；真实折返仍须停稳。MA、EoA、TIMS、TR/PT及占用保护保留。 [Details / 详细规则](doc/RELEASE-2026.11.29-BRAKING-MOTION.md)
+
+**[修正／新增 · 2026-11-29 · STF5.1.9 / SAL0.9.6 / PCC2.7.2]** 先取车辆帧再取检查时间，修正站台原地折返误判新帧为未来；车身和运营意图复用一致观测。意图终点改用末边插值，避免小数采样为空。折返等待与PCC意图不可用显示具体原因，真实停稳、TIMS、TR/PT及MA条件保留。 [Details / 详细规则](doc/RELEASE-2026.11.29-TURNBACK-OBSERVATION.md)
+
+**[新增／修正 · 2026-11-28 · SAL0.9.5 / STF5.1.8 / STA2.10.2 / PCC2.7.1]** 重启重新适配depot中心，需要挪车时先自检、再申请新MA；原位放不下则换合适库位。优先采用简单最短路径，途中折返按STA报告的整列道岔净空规划。PCC新增只读运行意图、分段方向和折返点，过期数据隐藏；工务开关同时隐藏彩色轨道线。保留TR/PT、TIMS和占用保护。 [Details / 详细规则](doc/RELEASE-2026.11.28-DEPOT-INTENT.md)
+
+**[修正 · SAL0.9.4 · 2026-11-28]** 新计划路径不再被旧路径心跳的500ms节流持续挡住。最新已验证需求在异步回复期间排队，旧操作结束后优先提交；同车仅一个请求在途，同一路径继续静默续租，拒绝后仍限频重试。保留STCS/STA、图版本与重置围栏，不清占用或解除保护。 [Details / 详细规则](doc/RELEASE-2026.11.28-AUTHORITY-TRANSITION.md)
+
+**[FIXED / ADDED · 2026-11-28 · STF 5.1.7 / SAL 0.9.3 / STCS 4.4.1 / STA 2.10.1]** Manual takeover clears stale automatic properties. Administrators can override orphan automatic state without an SAL task, after verified standstill and old-authority withdrawal; TIMS and TR/PT remain. SAL stop/resume/finish/override accept train names with prefix Tab completion and retain UUID compatibility; STCS train selectors also accept names. Device/group IDs are unchanged. Read-only /stcs automatic <train-name> and SAL path-end diagnostics help investigate short MA. [Details / 详细规则](doc/RELEASE-2026.11.28-MANUAL-STATE.md)
+
+**[FIXED · SAL 0.9.2 · 2026-11-28]** Displayed consent codes survive missing/stale/temporarily unknown-body polls within the original30s deadline; clicking still requires fresh complete standstill proof. Real movement, leaving the position, lease or protection changes cancel. Preserve the original nearby berth while valid. Errors and /sal info distinguish expiry/replacement/movement/lease and show remaining time without exposing codes. Includes0.9.1 receipt-race fixes. [Contract](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+## 2026-11-28 — SAL 0.9.1 receipt snapshot race
+
+STA2.10.0 / STF5.1.6 / STCS4.4.0 / SAL0.9.1 / PCC2.7.0.
+
+**[修正 · SAL 0.9.1 · 2026-11-28]** 修复“已确认并 /st release，但仍 IDLE”的回执／司机快照竞态；已确认申请等待原租约新鲜释放回执，未来或确认前旧回执不消费确认。司机操作仍限30秒，回执仍限1500ms；不以司机消失推断同意，不解除真实保护。/sal info 新增本车移管进度。
+
+修复移管确认与释放回执跨快照丢失；成功纳管后旧司机快照不得重新手动保留。竞争组与历史道岔锁修复保留。旧版已丢失的确认需重新 /st drive 并按新码确认，再 /st release；不清账本、不自动补授。各语言手册同步，仍未启动测试服。
+
+[中文说明与验收](doc/SAL-HANDOVER-RECEIPT.md) · [English](doc/SAL-HANDOVER-RECEIPT.en.md)
+
+## 2026-11-28 — STCS competition batches and guarded retained-point recovery
+
+配套：STA 2.10.0 / STF 5.1.6 / STCS 4.4.0 / SAL 0.9.0 / PCC 2.7.0。
+
+## 兼容与升级
+
+**[配套更新]** 新增 STA v11 竞争组契约及私有 Packet5120，必须配套替换 STA/STCS/SAL/PCC，分发包的五个 JAR 一起更新即可。保留世界、列车、线路、配置和占用账本，不要求重建线路或清账本。STF 核心保持5.1.6，共享套件界面显示v1–v11。数据结构保留兼容；回滚仍恢复同一备份的二进制和数据。
+
+## 最终产物
+
+- STCS 预约等待环竞争组；连续停稳默认5秒、配置1～60秒；全部撤回确认、FIFO逐车准入、迟到下一批、整列与预约出清交棒。
+- SAL保持原任务，经STA停车、release和确认后重新申请正式MA；不操作实体、不清车身占用。
+- PCC顶部竞争组进度面板、四语言、SSE/轮询和只读/api/v11/traffic-competition。
+- 确认删除的组成员正常出清，卸载／失联不视为删除；保护通道变化取消旧自动路径。
+- 同车历史道岔锁加入原有停稳撤回握手，修复可复现的单车 ROUTE_POINT_UNCONFIRMED 卡停原因；另一列车锁、真实占用不解除。
+- 车身已在区内、真实故障、图变化、出口空间不足保持并说明原因；本版不是无限调车／全网死锁求解器。
+- 源码、各语言手册、契约、中文验收步骤与完整ZIP。未启动测试服或操作生产服，具体生产卡点待实车验收。
+
+[中文完整规则与验收](doc/TRAFFIC-COMPETITION.md) · [English](doc/TRAFFIC-COMPETITION.en.md) · [中文测试手册](../SkyATO-Lite/TEST.zh.md)
+
+## 2026-11-28 — automatic TIMS recovery and sign diagnostics
+
+STA 2.9.3 · STF 5.1.6 · STCS 4.3.6 · SAL 0.8.2 · PCC 2.6.4.
+
+- 修复 TIMS CONFIRMED 后暂态 TIMS Trip 的来源丢失与自动恢复停滞；新鲜完整自检后受控 TR→PT→SB，独立跳闸及真实故障不解除。
+- 库内 SAL 待命车主动尝试安全自愈，不必等到发车任务；运行车沿既有许可撤回握手恢复。持久化保留有证据的暂态 Trip 来源，旧无来源 TR 不猜测安全。
+- 本车明确为手动驾驶、旧 SAL owner MA/SR 均撤销时清理失效任务，恢复 depot 纳管提示；不受其他车辆任务影响，不清账本。
+- 新增只读 /sal info，八格内最多四个登记设备，显示绑定、验证、附近车状态、覆盖、纳管阻断原因、站点引用和叫车队列。
+- 各语言手册与 STA 契约同步，编号及 DTO 结构未改变。保留上一版司机确认并 /st release 才切 enforce 的规则。
+
+备份后配套替换 JAR，保留数据。旧无来源 TR 仍需诊断，不能自动放行。测试服保持关闭，生产实车验收待用户进行。
+
+[中文规则与验收](doc/SAL-RECOVERY-DIAGNOSTICS.md) · [English](doc/SAL-RECOVERY-DIAGNOSTICS.en.md) · [中文完整测试手册](../SkyATO-Lite/TEST.zh.md)
+
+## 2026-11-27 — SAL enforce consent and restart self-check
+
+STA 2.9.3 · SkyTrainFolia 5.1.5 · STCS 4.3.6 · SkyATO-Lite 0.8.1 · SkyPCC 2.6.4.
+
+## 新增／修改
+
+- 手动 SHADOW/BYPASS 列车允许 depot 申请纳管。司机确认及明确 /st release 后，复核通过才原子启用 ACTIVE/enforce 并进入 SAL 待命。
+- SAL 归属、原停车类别、目标与安全证据持久化；启动后逐车加载必要区块、连续两秒复核。库内车恢复待命，原正常运行任务重新申请许可，先回库再待命。
+- 旧 MA、驾驶权租约、进路和换向动作不重放。私有 STA Message6508 / Packet5119 提供每启动 ticket、新 owner、幂等恢复与人工取消围栏。
+- 司机释放或丢失不再将 TR/PT 清成 SB；真实 TIMS、Trip、调度保持、隔离及异常任务不自动解除。
+
+## 升级注意
+
+一起替换 STA/STF/SAL，保留数据和占用账本。旧文件首次升级缺少可信归属／保护证据，需人工检查并重新移管一次；此后可自动自检恢复。不可编辑 clean-tims 字段绕过检查。回滚恢复配套二进制与同一份数据备份。
+
+## 验证 / Validation
+
+26.2 与 26.3 各 136 项 Java 测试通过（启用断言），含新契约、模式切换、释放保留 TR/PT、持久化、重启时效／故障围栏和先回库计划重建。未启动测试服，未操作生产服。本包不代表已完成实车验收。
+
+[中文契约](doc/SAL-ENFORCE-AND-RESTART.md) · [English contract](doc/SAL-ENFORCE-AND-RESTART.en.md) · [中文测试手册](../SkyATO-Lite/TEST.zh.md)
+
 ## 2026-11-26 — SAL 0.8.0 / STF 5.1.4 handover, maneuvers and manual handles
 
 - Separate consent-code issue and successful prompt delivery; retry failed delivery, refresh expiry and align stop tolerance with STF. Explicit two-step consent and physical commit gates remain.

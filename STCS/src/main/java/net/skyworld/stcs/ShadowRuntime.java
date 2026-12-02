@@ -11,7 +11,7 @@ import net.skyworld.sta.api.v5.*;
 
 /** Observational model only. M1 durable evidence is never cleared or promoted by this adapter. */
 final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.api.v6.OperationalAuthorityService,
-        SwitchControlService, AutoCloseable {
+        SwitchControlService, net.skyworld.sta.api.v11.TrafficCompetitionService, AutoCloseable {
     private final StcsPlugin plugin;
     private final RailGraphManager manager;
     private final java.util.function.Supplier<Inputs> inputSource;
@@ -37,6 +37,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
     private final MaSettings settings;
     private final DynamicSwitchLock dynamicLock;
     private ShadowGraph model;
+    private final GraphContinuity continuity=new GraphContinuity();
     private long sequence;
     private String persisted="";
     private long lastPersistedAt;
@@ -66,12 +67,20 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
     private final Map<UUID,AutoPath> automaticPaths=new HashMap<>();
     private record AutoFence(UUID lease,long sequence) {}
     private final Map<UUID,AutoFence> automaticFences=new HashMap<>();
+    final TrafficCompetition competition;
+    private final Map<UUID,AutoPath> competitionPaths=new HashMap<>();
+    java.util.function.Supplier<Collection<net.skyworld.sta.api.v8.AutomaticTrainService.View>> competitionVehicles=List::of;
+    private volatile net.skyworld.sta.api.v11.TrafficCompetitionService.Snapshot trafficSnapshot;
     private boolean aligningAutomatic;
     private final Map<UUID,Long> nextAutomaticPoint=new HashMap<>();
+    private final Map<UUID,String> lastAutomaticPointResult=new HashMap<>();
     private record AutomaticPointLease(UUID train,UUID lease,long revision,long generation) {}
     private final Map<UUID,AutomaticPointLease> automaticPointLeases=new HashMap<>();
     synchronized String automaticRenew(UUID train,UUID driver,UUID lease,long revision,long sequence) {
-        if(closed||failed||model==null||model.graph.revision!=revision)return "GRAPH_CHANGED";
+        if(closed||failed||model==null)return "GRAPH_CHANGED";
+        var currentPath=automaticPaths.get(train);
+        if(model.graph.revision!=revision&&(currentPath==null||!continuity.unchanged(revision,currentPath.edges())))return "GRAPH_CHANGED";
+        revision=model.graph.revision;
         if(inputSource.get().desks().stream().noneMatch(d->d.trainId().equals(train)&&d.driverId().equals(driver)&&d.leaseId().equals(lease)&&d.atpMode().equals("ACTIVE")))return "NOT_OWNER";
         var path=automaticPaths.get(train);var fence=automaticFences.get(train);
         if(sequence<0||fence!=null&&fence.lease().equals(lease)&&sequence<=fence.sequence())return "STALE_REQUEST";
@@ -104,7 +113,8 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
     }
     synchronized String automaticRequest(UUID train,UUID driver,UUID lease,long revision,List<String> edges,long sequence) {
         tick();
-        if(closed||failed||model==null||model.graph.revision!=revision)return "GRAPH_CHANGED";
+        if(closed||failed||model==null||model.graph.revision!=revision&&!continuity.unchanged(revision,edges))return "GRAPH_CHANGED";
+        revision=model.graph.revision;
         if(edges.isEmpty()||edges.size()>256||edges.stream().distinct().count()!=edges.size())return "INVALID_PATH";
         for(int i=0;i<edges.size();i++) {
             var edge=model.edges.get(edges.get(i));if(edge==null)return "UNKNOWN_EDGE";
@@ -122,6 +132,10 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
         if(sequence<0||fence!=null&&fence.lease().equals(lease)&&sequence<=fence.sequence())return "STALE_REQUEST";
         automaticFences.put(train,new AutoFence(lease,sequence));
         var previous=automaticPaths.get(train);var existing=intents.get(train);
+        if(!competition.mayRun(train)){
+            competitionPaths.putIfAbsent(train,new AutoPath(lease,revision,List.copyOf(edges),System.currentTimeMillis(),sequence));
+            return "COMPETITION_WAIT";
+        }
         if(previous!=null&&previous.lease().equals(lease)&&previous.revision()==revision&&previous.edges().equals(edges)
             &&existing!=null&&existing.mode().equals("FS")&&System.currentTimeMillis()-previous.at()<=1500) {
             automaticPaths.put(train,new AutoPath(lease,revision,previous.edges(),System.currentTimeMillis(),previous.generation()));
@@ -135,12 +149,13 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
         if(aligningAutomatic)return;aligningAutomatic=true;
         try {for(var entry:List.copyOf(automaticPaths.entrySet())) {
             UUID train=entry.getKey();var path=entry.getValue();var intent=intents.get(train);
+            if(!competition.mayRun(train))continue;
             if(intent==null||!intent.mode().equals("FS")||path.revision()!=model.graph.revision||now-path.at()>1500
                 ||now<nextAutomaticPoint.getOrDefault(train,0L))continue;
             var desk=input.desks().stream().filter(d->d.trainId().equals(train)&&d.leaseId().equals(path.lease())&&d.atpMode().equals("ACTIVE")).findFirst().orElse(null);
             var report=input.reports().stream().filter(r->r.header().trainId().equals(train)).findFirst().orElse(null);
             if(desk==null||report==null||report.tracking().quality()!=StaMessage.Quality.VALID
-                ||report.tracking().graphRevision()!=path.revision()||!fresh(report.physical().state().observedAtMillis(),now)
+                ||!reportGraphValid(report)||!fresh(report.physical().state().observedAtMillis(),now)
                 ||!report.tracking().telemetrySessionId().equals(input.driverSession()))continue;
             var p=report.tracking().position();
             var demand=AutomaticPointRouter.next(model,path.edges(),new ShadowGraph.Start(p.edgeId(),p.edgeOffsetMeters()),
@@ -152,7 +167,10 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
                 new SwitchControlService.Position(pos.world(),pos.x(),pos.y(),pos.z()));
             nextAutomaticPoint.put(train,now+1000);
             automaticPointLeases.put(request.requestId(),new AutomaticPointLease(train,path.lease(),path.revision(),path.generation()));
-            change(request).whenComplete((reply,error)->{synchronized(this){automaticPointLeases.remove(request.requestId());}});
+            change(request).whenComplete((reply,error)->{synchronized(this){
+                lastAutomaticPointResult.put(train,error!=null?error.getClass().getSimpleName():reply==null?"NO_REPLY":reply.status()+" / "+reply.reason());
+                automaticPointLeases.remove(request.requestId());
+            }});
         }}finally{aligningAutomatic=false;}
     }
     record Intent(UUID driver,UUID lease,UUID provider,String channel,String mode,UUID target,long requestedAt) {
@@ -227,6 +245,8 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
         services.register(ShadowAuthorityService.class,this,plugin,ServicePriority.Normal);
         services.register(net.skyworld.sta.api.v6.OperationalAuthorityService.class,this,plugin,ServicePriority.Normal);
         services.register(SwitchControlService.class,this,plugin,ServicePriority.Normal);
+        services.register(net.skyworld.sta.api.v11.TrafficCompetitionService.class,this,plugin,ServicePriority.Normal);
+        competitionVehicles=()->{var source=services.load(net.skyworld.sta.api.v8.AutomaticTrainService.class);return source==null?List.of():source.trains();};
         task=plugin.getServer().getAsyncScheduler().runAtFixedRate(plugin,t->tick(),250,250,TimeUnit.MILLISECONDS);
     }
     ShadowRuntime(StcsPlugin plugin, RailGraphManager manager, Path file, double horizon, double margin,
@@ -241,6 +261,8 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
             java.util.function.Supplier<Inputs> source, PointControl control) throws java.io.IOException {
         this.plugin=plugin;this.manager=manager;this.file=file;this.inputSource=source;this.pointControl=control;
         this.settings=Objects.requireNonNull(settings);
+        this.competition=new TrafficCompetition(plugin==null?5000:TrafficCompetition.configuredStop(plugin.getConfig()));
+        trafficSnapshot=new net.skyworld.sta.api.v11.TrafficCompetitionService.Snapshot(session,0,System.currentTimeMillis(),"STARTING",List.of());
         this.dynamicLock=plugin==null?DynamicSwitchLock.DEFAULT:DynamicSwitchLock.load(plugin.getConfig());
         retained.putAll(ShadowOccupancyStore.load(file));
         retained.forEach((id,record)->{occupied.put(id,record.resources());uncertain.add(id);});
@@ -263,6 +285,37 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
     public ShadowAuthorityService.Snapshot snapshot() { return latest; }
     public net.skyworld.sta.api.v6.OperationalAuthorityService.Snapshot operationalSnapshot() { return operational; }
     Diagnostics diagnostics() { return diagnostics; }
+    synchronized List<String> automaticDiagnostics(String selector){
+        var input=inputSource.get();long now=System.currentTimeMillis();var lines=new ArrayList<String>();
+        for(var report:input.reports()){
+            var id=report.header().trainId();var physical=report.physical().state();
+            if(selector!=null&&!selector.isBlank()&&!id.toString().equalsIgnoreCase(selector)&&!physical.trainName().equalsIgnoreCase(selector))continue;
+            if((selector==null||selector.isBlank())&&physical.mode()!=net.skyworld.sta.api.v1.TrainMode.AUTOMATIC)continue;
+            lines.add(physical.trainName()+" | "+id+" | mode="+physical.mode()+" reportAge="+(now-report.header().emittedAtMillis())+"ms quality="+report.tracking().quality());
+            var path=automaticPaths.get(id);boolean captured=false;if(path==null){path=competitionPaths.get(id);captured=path!=null;}
+            var grant=liveGrants.get(id);var authority=latest.authorities().stream().filter(a->a.trainId().equals(id)).findFirst().orElse(null);
+            lines.add("正式MA="+(grant==null?"NONE":grant.mode()+" executable="+grant.executable()+" EoA="+grant.eoaEdgeId()+"+"+grant.eoaOffsetMeters()+" remaining="+grant.remainingMeters())+" reason="+(authority==null?"--":authority.reason()));
+            if(path==null||model==null){lines.add("STCS没有自动路径；SAL须提交新路径，不能仅凭旧MA终点继续");continue;}
+            lines.add("自动路径 kind="+(captured?"COMPETITION_CAPTURED":"LIVE")+" rev="+path.revision()+" age="+(now-path.at())+"ms edgeCount="+path.edges().size()+" firstEdges="+path.edges().stream().limit(8).toList()+" lastEdge="+(path.edges().isEmpty()?"NONE":path.edges().getLast()));
+            if(report.tracking().position()!=null)lines.add("当前位置 edge="+report.tracking().position().edgeId()+" offset="+report.tracking().position().edgeOffsetMeters());
+            if(report.tracking().quality()==StaMessage.Quality.VALID){
+                var p=report.tracking().position();double range=dynamicLock.forSpeed(settings,physical.speedMetersPerSecond()).lockDistanceMeters();
+                var next=AutomaticPointRouter.next(model,path.edges(),new ShadowGraph.Start(p.edgeId(),p.edgeOffsetMeters()),10000,input.switchStates());
+                if(next==null)lines.add("路径内无待转换道岔：核对路径是否已在当前边结束；不要将ROUTE_END当成整条运营线路已完成");
+                else{var point=next.node().id();var currentOwners=new HashSet<UUID>();maPoints.forEach((t,points)->{if(points.contains(point))currentOwners.add(t);});
+                    var oldOwners=new HashSet<UUID>();dispatcherRetainedPoints.forEach((t,points)->{if(points.contains(point))oldOwners.add(t);});
+                    lines.add("下一待排道岔="+next.node().name()+" ["+point+"] desired="+next.desired()+" actual="+input.switchStates().get(point)+" distance="+next.distanceMeters()+" eligibleRange="+range);
+                    lines.add("道岔当前MA锁="+currentOwners+" 历史锁="+oldOwners+" 本车="+id+" lastResult="+lastAutomaticPointResult.getOrDefault(id,"NONE"));
+                }
+            }
+            var demand=competitionDemand(path,report);int blockers=0;
+            for(var entry:occupied.entrySet())if(!entry.getKey().equals(id)){var cells=model.obstacleCells(entry.getValue());if(cells==null){lines.add("占用资源无法映射："+entry.getKey());continue;}var hit=new HashSet<>(cells);hit.retainAll(demand);
+                if(!hit.isEmpty()){var record=retained.get(entry.getKey());lines.add("路径车身阻挡="+(record==null?entry.getKey():record.name())+" ["+entry.getKey()+"] frozen="+uncertain.contains(entry.getKey())+" cells="+hit.stream().sorted().limit(3).toList());if(++blockers>=8)break;}}
+            if(blockers==0)lines.add("当前自动路径未发现他车车身交集；仍须满足道岔、预约与完整路径检查");
+            if(lines.size()>80)break;
+        }
+        if(lines.isEmpty())lines.add("未找到新鲜／保留的对应TRACK_REPORT；请指定列车名或UUID");return List.copyOf(lines);
+    }
     synchronized String command(UUID driver,String action) {
         return command(driver, action, "");
     }
@@ -434,7 +487,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
                 m.header().trainId().equals(train) && m.header().kind()==StaMessage.Kind.TRACK_REPORT
                 && m.tracking().quality()==StaMessage.Quality.VALID
                 && m.tracking().telemetrySessionId().equals(input.driverSession())
-                && m.tracking().graphRevision()==model.graph.revision
+                && reportGraphValid(m)
                 && fresh(m.header().emittedAtMillis(),now) && fresh(m.physical().state().observedAtMillis(),now)
                 && Math.abs(m.physical().state().speedMetersPerSecond())<=.02);
     }
@@ -456,6 +509,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
         var c=inputSource.get().roster().stream().filter(v->v.train().equals(trainId)).findFirst().orElse(null);
         boolean clear=c!=null && c.integrity().permitsClearance(c.expectedMembers(),System.currentTimeMillis());
         intents.remove(trainId);
+        automaticPaths.remove(trainId);nextAutomaticPoint.remove(trainId);
         if(clear) {reserved.remove(trainId);maPoints.remove(trainId);}
         liveGrants.remove(trainId); acknowledgedGrants.remove(trainId);
         warnedLostGrants.remove(trainId); reversed.remove(trainId);
@@ -466,6 +520,93 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
                 before.grants().stream().filter(g -> !g.trainId().equals(trainId)).toList(),
                 before.pendingSr().stream().filter(p -> !p.trainId().equals(trainId)).toList());
     }
+    public net.skyworld.sta.api.v11.TrafficCompetitionService.Snapshot competitionSnapshot(){
+        var s=trafficSnapshot;return closed||failed?new net.skyworld.sta.api.v11.TrafficCompetitionService.Snapshot(s.session(),s.sequence(),System.currentTimeMillis(),"UNAVAILABLE",s.groups()):s;
+    }
+    private boolean competitionReleased(UUID id){return !intents.containsKey(id)&&!automaticPaths.containsKey(id)&&!liveGrants.containsKey(id)
+        &&reserved.getOrDefault(id,Set.of()).isEmpty()&&automaticPointLeases.values().stream().noneMatch(p->p.train().equals(id));}
+    public synchronized String acknowledgeRelease(net.skyworld.sta.api.v8.AtoProtocol.Header header,UUID group,long generation,UUID train,UUID lease){
+        header.require(net.skyworld.sta.api.v8.AtoProtocol.Packet.COMPETITION_RELEASE_ACK);
+        if(closed||failed)return "UNAVAILABLE";
+        var input=inputSource.get();
+        boolean owner=input.desks().stream().anyMatch(d->d.trainId().equals(train)&&d.leaseId().equals(lease)&&d.atpMode().equals("ACTIVE"));
+        return competition.acknowledge(group,generation,train,lease,owner&&stoppedForDispatch(train)&&competitionReleased(train));
+    }
+    synchronized String cancelCompetition(UUID group){
+        var b=competition.groups.get(group);if(b==null)return "UNKNOWN_GROUP";
+        if(b.leases.keySet().stream().filter(id->!b.cleared.contains(id)).anyMatch(id->!stoppedForDispatch(id)||!competitionReleased(id)))return "STOP_AND_RELEASE_ALL_FIRST";
+        b.phase="COMPLETE";b.reason="管理员核查后取消；车身占用保留";return "CANCELLED";
+    }
+    private Set<String> competitionDemand(AutoPath path,StaMessage report){
+        if(report==null||report.tracking().quality()!=StaMessage.Quality.VALID)return Set.of();
+        var p=report.tracking().position();int start=path.edges().indexOf(p.edgeId());if(start<0)return Set.of();
+        var cells=new HashSet<String>();for(int i=start;i<path.edges().size();i++){
+            var e=model.edges.get(path.edges().get(i));if(e==null)return Set.of();
+            var resources=model.intervalResources(e,i==start?p.edgeOffsetMeters():0,e.distanceMeters());
+            var geometry=model.obstacleCells(resources);if(geometry==null)return Set.of();cells.addAll(geometry);
+        }return Set.copyOf(cells);
+    }
+    private boolean competitionExit(AutoPath path,StaMessage report){
+        if(report==null||report.tracking().quality()!=StaMessage.Quality.VALID)return false;
+        var region=new HashSet<String>();for(var b:competition.groups.values())if(!b.phase.equals("COMPLETE"))region.addAll(b.region);
+        if(region.isEmpty())return true;
+        var p=report.tracking().position();int start=path.edges().indexOf(p.edgeId());if(start<0)return false;
+        double total=0,last=-1;
+        for(int i=start;i<path.edges().size();i++){
+            var edge=model.edges.get(path.edges().get(i));if(edge==null||model.unresolvedAt(edge.from(),edge.sourcePort())||model.unresolvedAt(edge.to(),edge.targetPort()))return false;
+            double from=i==start?p.edgeOffsetMeters():0,step=Math.max(.1,.5/model.graph.blocksPerMeter);
+            for(double offset=from;offset<=edge.distanceMeters();offset+=step)if(region.contains(model.cellAt(edge,offset)))last=total+offset-from;
+            total+=edge.distanceMeters()-from;
+        }
+        return last<0||total-last>=report.physical().state().lengthMeters()+settings.marginMeters()+1/model.graph.blocksPerMeter;
+    }
+    private void updateCompetition(Inputs input,Map<UUID,DriverDeskService.Desk> drivers,Map<UUID,StaMessage> reports,
+            Map<UUID,ConsistObservation> observed,boolean available,long now){
+        var views=new HashMap<UUID,net.skyworld.sta.api.v8.AutomaticTrainService.View>();
+        try{for(var v:competitionVehicles.get())views.put(v.train(),v);}catch(RuntimeException ex){available=false;}
+        // Providers publish concurrently; evaluate freshness after collecting every source.
+        now=System.currentTimeMillis();
+        var bodies=new HashMap<UUID,Set<String>>();var reservations=new HashMap<UUID,Set<String>>();
+        for(var e:occupied.entrySet()){var c=model.obstacleCells(e.getValue());if(c==null)available=false;else bodies.put(e.getKey(),c);}
+        for(var e:reserved.entrySet()){var c=model.obstacleCells(e.getValue());if(c==null)available=false;else reservations.put(e.getKey(),c);}
+        competitionPaths.keySet().removeIf(id->!competition.member(id));
+        var paths=new HashMap<>(competitionPaths);paths.putAll(automaticPaths);var fleet=new ArrayList<TrafficCompetition.Train>();
+        for(var entry:paths.entrySet()){
+            var id=entry.getKey();var path=entry.getValue();var v=views.get(id);var report=reports.get(id);var desk=drivers.get(id);var consist=observed.get(id);
+            var demand=competitionDemand(path,report);
+            boolean healthy=v!=null&&report!=null&&desk!=null&&consist!=null&&path.lease().equals(desk.leaseId())&&path.lease().equals(v.owner())
+                &&desk.atpMode().equals("ACTIVE")&&!Set.of("TR","PT").contains(v.mode())&&!v.integrityHeld()&&v.bodyKnown()
+                &&now>=v.observedAt()&&now-v.observedAt()<=1000&&report.header().sessionId().equals(input.driverSession())
+                &&report.tracking().telemetrySessionId().equals(input.driverSession())&&fresh(report.header().emittedAtMillis(),now)
+                &&fresh(report.physical().state().observedAtMillis(),now)&&reportGraphValid(report)
+                &&report.physical().state().mode()==net.skyworld.sta.api.v1.TrainMode.AUTOMATIC
+                &&path.revision()==model.graph.revision&&!uncertain.contains(id)&&!dispatcherSuspended.containsKey(id)
+                &&consist.integrity().permitsClearance(consist.expectedMembers(),now)&&!demand.isEmpty();
+            boolean stopped=healthy&&v.speedBlocksPerTick()<=.001&&Math.abs(report.physical().state().speedMetersPerSecond())<=.02;
+            fleet.add(new TrafficCompetition.Train(id,path.lease(),v==null?id.toString():v.name(),demand,bodies.getOrDefault(id,Set.of()),
+                reservations.getOrDefault(id,Set.of()),healthy,stopped,competitionReleased(id),healthy&&competitionExit(path,report)));
+        }
+        competition.tick(now,model.graph.revision,available,fleet,bodies,reservations);
+        for(var e:paths.entrySet())if(competition.member(e.getKey()))competitionPaths.put(e.getKey(),e.getValue());
+        trafficSnapshot=new net.skyworld.sta.api.v11.TrafficCompetitionService.Snapshot(session,sequence,now,available?"AVAILABLE":"SOURCE_UNAVAILABLE",competition.views(now));
+    }
+    private static Set<String> regionEdges(ShadowGraph graph,Set<String> cells){
+        var result=new HashSet<String>();
+        graph.resource.forEach((edge,resource)->{if(!Collections.disjoint(cells,graph.footprints.getOrDefault(resource,Set.of())))result.add(edge);});
+        return result;
+    }
+    private List<String> pathDependencies(UUID id,AutoPath path){
+        var grant=liveGrants.get(id);
+        return path!=null&&!path.edges().isEmpty()?path.edges():grant==null?List.of():grant.path().stream().map(p->p.edgeId()).toList();
+    }
+    private boolean reportGraphValid(StaMessage report){
+        if(report==null||model==null)return false;
+        if(report.tracking().graphRevision()==model.graph.revision)return true;
+        var position=report.tracking().position();
+        return report.tracking().quality()==StaMessage.Quality.VALID&&position!=null
+                &&position.graphRevision()==report.tracking().graphRevision()
+                &&continuity.unchanged(report.tracking().graphRevision(),List.of(position.edgeId()));
+    }
     synchronized void tick() {
         if(closed||failed)return;
         long now=System.currentTimeMillis();
@@ -475,13 +616,26 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
             now=System.currentTimeMillis();
             RailGraph graph=input.graph();
             if(model==null||model.graph!=graph) {
+                var previous=model;
+                continuity.update(graph);
                 model=new ShadowGraph(graph);
-                maPoints.forEach((id,points)->{
-                    var keep=new HashSet<>(dispatcherRetainedPoints.getOrDefault(id,Set.of()));keep.addAll(points);
-                    dispatcherRetainedPoints.put(id,Set.copyOf(keep));
-                });
-                maPoints.clear();intents.clear();reversed.clear();acknowledgedGrants.clear();
-                occupied.keySet().forEach(id->{uncertain.add(id);reasons.put(id,"GRAPH_CHANGED");});
+                for(var id:List.copyOf(intents.keySet())){
+                    List<String> dependencies=pathDependencies(id,automaticPaths.get(id));
+                    if(previous!=null&&continuity.unchanged(previous.graph.revision,dependencies))continue;
+                    var points=maPoints.remove(id);
+                    if(points!=null){var keep=new HashSet<>(dispatcherRetainedPoints.getOrDefault(id,Set.of()));keep.addAll(points);dispatcherRetainedPoints.put(id,Set.copyOf(keep));}
+                    intents.remove(id);reversed.remove(id);acknowledgedGrants.remove(id);
+                    uncertain.add(id);reasons.put(id,"GRAPH_CHANGED");
+                }
+                automaticPaths.replaceAll((id,path)->continuity.unchanged(path.revision(),pathDependencies(id,path))
+                        ?new AutoPath(path.lease(),graph.revision,path.edges(),path.at(),path.generation()):path);
+                competitionPaths.replaceAll((id,path)->continuity.unchanged(path.revision(),path.edges())
+                        ?new AutoPath(path.lease(),graph.revision,path.edges(),path.at(),path.generation()):path);
+                if(previous!=null)for(var batch:competition.groups.values()){
+                    // Preserve generation/receipts only for a completely unchanged competition cell region.
+                    var before=regionEdges(previous,batch.region);var after=regionEdges(model,batch.region);
+                    if(before.equals(after)&&continuity.unchanged(batch.revision,before))batch.revision=graph.revision;
+                }
                 // A previously uncovered parked train can become covered after a graph expansion.
                 // Re-map saved bodies conservatively, without loading chunks or clearing old resources.
                 retained.forEach((id,record)->{
@@ -630,6 +784,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
             }
             Set<UUID> trainIds=new LinkedHashSet<>(intents.keySet());trainIds.addAll(occupied.keySet());
             trainIds.addAll(driverReleases);
+            updateCompetition(input,drivers,reports,observed,available&&!unbounded,now);
             for(UUID id:trainIds) {
                 var m=reports.get(id);var desk=drivers.get(id);var intent=intents.get(id);
                 String reason=reasons.getOrDefault(id,"IDLE");
@@ -676,7 +831,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
                         || automaticPath.revision()!=graph.revision || !intent.mode().equals("SR")&&now-automaticPath.at()>1500)) {
                     reason="AUTOMATIC_ROUTE_UNAVAILABLE";intents.remove(id);eligible=false;
                 }
-                boolean provenance=m!=null&&m.tracking().graphRevision()==graph.revision
+                boolean provenance=reportGraphValid(m)
                         && fresh(m.physical().state().observedAtMillis(),now)&&fresh(m.header().emittedAtMillis(),now)
                         && m.tracking().telemetrySessionId().equals(input.driverSession())
                         && Math.abs(m.physical().blocksPerMeter()-graph.blocksPerMeter)<1e-6;
@@ -712,6 +867,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
                 }
                 if(eligible) {
                     Set<String> obstacles=new HashSet<>();
+                    obstacles.addAll(competition.gates(id).stream().filter(model.cellResources::containsKey).map(c->"cell@"+c).toList());
                     obstacles.addAll(pendingCrossings);
                     occupied.forEach((other,rs)->{if(!other.equals(id))obstacles.addAll(rs);});
                     reserved.forEach((other,rs)->{if(!other.equals(id))obstacles.addAll(rs);});
@@ -738,7 +894,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
                     UUID grantId=null;
                     if(granted) grantId=!directionChanged && old!=null && old.mode().equals(intent.mode())
                             && old.driverLeaseId().equals(desk.leaseId())
-                            && old.graphRevision()==graph.revision
+                            && (old.graphRevision()==graph.revision||continuity.unchanged(old.graphRevision(),old.path().stream().map(p->p.edgeId()).toList()))
                             && old.eoaEdgeId().equals(result.edge())
                             && old.eoaOffsetMeters()==result.offset()
                             && old.path().stream().map(net.skyworld.sta.api.v6.OperationalAuthorityService.Segment::edgeId).toList()
@@ -981,6 +1137,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
     }
 
     private void clearRetained(UUID id) {
+        competition.clearedRecord(id);competitionPaths.remove(id);
         occupied.remove(id); retained.remove(id); reserved.remove(id); intents.remove(id);
         maPoints.remove(id); occupiedPoints.remove(id); uncertain.remove(id);
         dispatcherSuspended.remove(id);dispatcherTripped.remove(id);dispatcherRetainedPoints.remove(id);
@@ -988,6 +1145,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
         driverReleases.remove(id);
         liveGrants.remove(id);acknowledgedGrants.remove(id);warnedLostGrants.remove(id);
         automaticPaths.remove(id);nextAutomaticPoint.remove(id);
+        lastAutomaticPointResult.remove(id);
     }
 
     synchronized String clearArchived(UUID id, String actor) {
@@ -1032,8 +1190,8 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
         tick();
         String rejection=pointRejection(request);
         if("MA_CONFLICT".equals(rejection)) {
-            var holders=maPoints.entrySet().stream().filter(e->e.getValue().contains(request.switchId().toString()))
-                    .map(Map.Entry::getKey).toList();
+            var holders=java.util.stream.Stream.concat(maPoints.entrySet().stream(),dispatcherRetainedPoints.entrySet().stream()).filter(e->e.getValue().contains(request.switchId().toString()))
+                    .map(Map.Entry::getKey).distinct().toList();
             var brake=brakeSource.get();
             var automatic=automaticPointLeases.get(request.requestId());
             // Automatic alignment must queue behind another train's MA. Only an
@@ -1124,7 +1282,7 @@ final class ShadowRuntime implements ShadowAuthorityService, net.skyworld.sta.ap
         var p=node.rail();var position=request.position();
         if(position==null) return "POSITION_REQUIRED";
         if(!position.world().equals(p.world())||position.x()!=p.x()||position.y()!=p.y()||position.z()!=p.z()) return "POSITION_MISMATCH";
-        if(dispatcherRetainedPoints.values().stream().anyMatch(points->points.contains(node.id()))) return "MA_CONFLICT";
+        if(!ignoreMa&&dispatcherRetainedPoints.values().stream().anyMatch(points->points.contains(node.id()))) return "MA_CONFLICT";
         if(!ignoreMa && maPoints.values().stream().anyMatch(points->points.contains(node.id()))) return "MA_CONFLICT";
         Set<String> local=model.near(p.world(),p.x()+.5,p.y(),p.z()+.5);
         for(var entry:occupied.entrySet()) {

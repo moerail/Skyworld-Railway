@@ -1253,6 +1253,12 @@ final class SwitchManager {
     private double approachDistance() {
         return Math.max(1.5, plugin.getConfig().getDouble("settings.switch-approach-distance", 4.0));
     }
+    double maneuverClearanceBlocks(){
+        // The local write guard uses an axis-aligned 4-block box, plus minecart extent.
+        // Diagonal track and abandoned approach locks must be clear too.
+        return maneuverClearanceBlocks(approachDistance(),releaseDistance());
+    }
+    static double maneuverClearanceBlocks(double approach,double release){return Math.max(7.5,Math.sqrt(2)*Math.max(4.5,Math.max(approach+1,release)));}
 
     private double occupiedDistance() {
         return Math.max(0.5, plugin.getConfig().getDouble("settings.switch-occupied-distance", 1.35));

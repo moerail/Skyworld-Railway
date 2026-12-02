@@ -144,11 +144,13 @@ final class CabUiManager implements Listener {
     }
 
     void open(Player player, Train train) {
+        if(plugin.gameplayMode()){activate(player,train,false);return;}
         requireDrivingControl(player, train);
         activate(player, train, true);
     }
 
     void showDriving(Player player, Train train) {
+        if(plugin.gameplayMode()){activate(player,train,false);return;}
         requireDrivingControl(player, train);
         activate(player, train, false);
     }
@@ -594,12 +596,13 @@ final class CabUiManager implements Listener {
     }
 
     void announceIntegrityHold(Train train, String reason) {
+        if(plugin.gameplayMode())return;
         for (CabSession session : List.copyOf(sessions.values())) {
             if (!session.trainId.equals(train.id())) continue;
             Player player = Bukkit.getPlayer(session.playerId);
             if (player == null) continue;
             player.getScheduler().run(plugin, task -> {
-                if (!player.isOnline() || sessions.get(session.playerId) != session
+                if (plugin.gameplayMode() || !player.isOnline() || sessions.get(session.playerId) != session
                         || !(player.getVehicle() instanceof Minecart cart)
                         || manager.trainForCart(cart) != train) return;
                 plugin.send(player, "&e" + ui.text(player, "error.tims-hold") + " &7(" + reason + ")");
@@ -667,7 +670,7 @@ final class CabUiManager implements Listener {
     }
 
     private void announceDriverGuide(CabSession session, Player player, Train train) {
-        if (!plugin.getConfig().getBoolean("settings.driver-guide-enabled", true)
+        if (plugin.gameplayMode() || !plugin.getConfig().getBoolean("settings.driver-guide-enabled", true)
                 || !(player.getVehicle() instanceof Minecart cart) || manager.trainForCart(cart) != train) return;
         boolean driver = manager.isDriver(player, train);
         boolean stopped = train.currentSpeed() <= .001 && train.maxMemberSpeed() <= .001;
@@ -749,6 +752,12 @@ final class CabUiManager implements Listener {
     }
 
     private void renderSidebar(CabSession session, Player player, Train train) {
+        if(plugin.automation() instanceof GameplayRuntime gameplay && gameplay.activeProvider()) {
+            var supplied=gameplay.sidebarLines(train,player.getUniqueId(),player.locale().toLanguageTag());
+            String[] compact=new String[CabSidebar.LINE_COUNT];java.util.Arrays.fill(compact,"");
+            for(int i=0;i<Math.min(compact.length,supplied.size());i++)compact[i]=supplied.get(i);
+            session.sidebar.show(player,"TrainCartFolia",compact);return;
+        }
         UiLanguage language = ui.language(player);
         SpeedUnit unit = ui.speedUnit(player);
         double speed = Math.max(train.currentSpeed(), train.maxMemberSpeed());

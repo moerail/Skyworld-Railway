@@ -20,6 +20,42 @@ public final class StaOperationalIntegrationTest {
         var valid = StaOperationalIntegration.select(snapshot, train, lease, 3, 1100, session,
                 List.of(source), false, "FORWARD");
         assert valid.available() && valid.remainingMeters() == 30 && valid.ceilingMps() == 80 / 3.6;
+        // The network may publish a remote edit before STCS publishes its migrated MA snapshot.
+        for(var trainMode:List.of(TrainMode.MANUAL,TrainMode.AUTOMATIC)) {
+            var revision=new java.util.concurrent.atomic.AtomicLong(3);
+            var proofStatus=new java.util.concurrent.atomic.AtomicReference<>("UNCHANGED");
+            var network=(net.skyworld.sta.api.v5.RailNetworkService)java.lang.reflect.Proxy.newProxyInstance(
+                    StaOperationalIntegrationTest.class.getClassLoader(),new Class[]{net.skyworld.sta.api.v5.RailNetworkService.class},(p,m,a)->switch(m.getName()) {
+                        case "graphRevision" -> revision.get();
+                        case "captureDependencies" -> new net.skyworld.sta.api.v9.TopologyDependency(9,(Long)a[0],java.util.Map.of("edge","stamp"));
+                        case "checkDependencies" -> new net.skyworld.sta.api.v9.TopologyDependency.Check(revision.get(),proofStatus.get(),proofStatus.get().equals("CHANGED")?List.of("edge"):List.of());
+                        default -> throw new UnsupportedOperationException(m.getName());
+                    });
+            var continuity=new StaOperationalIntegration.Continuity();
+            var observation=new TrainTelemetrySnapshot(train,"test",7,1000,"world",0,0,0,0,0,0,1,0,0,1,10,2,true,false,trainMode,"driver",source.cab());
+            assert continuity.select(snapshot,train,lease,network,1100,session,List.of(observation),false,"FORWARD").available();
+            var atp=new ActiveAtpState();
+            var settings=new ActiveAtpState.Settings(1,5,5/3.6,1,1,10/3.6,10000,5000);
+            atp.evaluate(valid,lease,OperatingMode.SB,true,false,"FORWARD",0,7,1100,settings);atp.advance(5);
+            revision.set(4);
+            var bridged=continuity.select(snapshot,train,lease,network,1100,session,List.of(observation),false,"FORWARD");
+            assert bridged.available()&&bridged.graphRevision()==4&&bridged.id().equals(grant.id()):"Unchanged MA survives asynchronous remote graph publication";
+            var decision=atp.evaluate(bridged,lease,OperatingMode.FS,false,false,"FORWARD",1,0,1100,settings);
+            assert decision.tractionAllowed()&&atp.remainingMeters()==25:"Graph migration cannot restore consumed distance";
+            assert !continuity.select(snapshot,train,lease,network,2501,session,List.of(observation),false,"FORWARD").available():"Proof cannot freshen stale MA";
+            proofStatus.set("CHANGED");
+            assert !continuity.select(snapshot,train,lease,network,1100,session,List.of(observation),false,"FORWARD").available():"Fault in any MA edge invalidates bridge";
+            proofStatus.set("UNAVAILABLE");
+            assert !continuity.select(snapshot,train,lease,network,1100,session,List.of(observation),false,"FORWARD").available();
+            proofStatus.set("UNCHANGED");
+            assert !continuity.select(snapshot,train,lease,network,1100,session,List.of(observation),false,"FORWARD").available():"An invalidated proof cannot resurrect an old MA";
+            revision.set(3);
+            assert continuity.select(snapshot,train,lease,network,1100,session,List.of(observation),false,"FORWARD").available();
+            revision.set(4);
+            var withdrawn=new OperationalAuthorityService.Snapshot(6,snapshot.session(),2,1100,4,"AVAILABLE",List.of(),List.of());
+            assert !continuity.select(withdrawn,train,lease,network,1100,session,List.of(observation),false,"FORWARD").available():"Explicit withdrawal cannot be bridged";
+            assert !continuity.select(snapshot,train,lease,network,1100,session,List.of(observation),false,"FORWARD").available():"Withdrawal discarded the cached proof";
+        }
         var automatic = new TrainTelemetrySnapshot(train,"test",7,1000,"world",0,0,0,
                 0,0,0,1,0,0,1,10,2,true,false,TrainMode.AUTOMATIC,"SkyATO-Lite",source.cab());
         assert StaOperationalIntegration.select(snapshot,train,lease,3,1100,session,List.of(automatic),false,"FORWARD").available();
